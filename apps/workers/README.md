@@ -46,6 +46,13 @@ npm run dev       # wrangler dev → http://localhost:3000
 > `npm run backfill` una vez (o `node scripts/backfill-norm.mjs --remote`
 > en producción).
 
+> **Importante:** antes de borrar `.wrangler/` (reset del estado local),
+> **detené el dev server** (`Ctrl+C`). Wrangler construye en
+> `.wrangler/tmp/bundle-*/` mientras corre: si le borrás la carpeta en vivo,
+> el rebuild falla (`Could not resolve .../middleware-loader.entry.ts`) y el
+> servidor queda colgado sin responder. El flujo correcto es:
+> `Ctrl+C` → `rm -rf .wrangler` → `npm run migrate` → `npm run seed` → `npm run dev`.
+
 El `dev` del frontend (`apps/react-desktop`) ya proxyfica `/api` a
 `http://localhost:3000`, así que no hay que tocar nada ahí.
 
