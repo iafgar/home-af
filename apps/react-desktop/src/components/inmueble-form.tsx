@@ -11,10 +11,22 @@ import { NumericInput } from "./numeric-input";
 const TIPOS = ["casa", "terreno", "otro"];
 const TIPOS_ASENTAMIENTO = ["Colonia", "Fraccionamiento", "Ejido", "Ranchería", "Zona industrial"];
 
+// "piscina, jardín , cerca de escuela" → ["piscina", "jardín", "cerca de escuela"]
+// (se muestran como texto separado por comas, se mandan como array; sin duplicados)
+function parseKeywordsInput(raw: string): string[] {
+    return [...new Set(
+        raw
+            .split(",")
+            .map((k) => k.trim())
+            .filter((k) => k.length > 0),
+    )];
+}
+
 export const EmptyInmuebleInput: InmuebleFormState = {
     status: "public", tipo: "casa", contrato: "venta", area00: 0, precio00: 0,
     estado: "", municipio: "", codigo_postal: "", asentamiento: "",
     tipo_asentamiento: "", num_exterior: "", num_interior: undefined,
+    keywords: [],
     publicacion: { portada: 0, titulo: "", descripcion: "", contacto: { nombre: "" }, carrusel: [], },
     metros_construidos00: undefined,
     num_areas: undefined,
@@ -188,6 +200,8 @@ export function InmuebleForm({
     className?: string,
 }) {
     const [form, setForm] = useState<InmuebleFormState>(inmuebleData);
+    // Las keywords se editan como texto separado por comas y se parsean al guardar.
+    const [keywordsInput, setKeywordsInput] = useState((inmuebleData.keywords ?? []).join(", "));
     const [showImagePickModal, setShowImagePickModal] = useState(false);
     // const [imageIndex, setImageIndex] = useState<number | bigint | null>(null);
     const [imagePickCallback, setImagePickCallback] = useState<{ (id: number | bigint): void }>(() => console.log);
@@ -366,7 +380,7 @@ export function InmuebleForm({
     }
 
     const handleGuardar = () => {
-        const cleaned = { ...form };
+        const cleaned = { ...form, keywords: parseKeywordsInput(keywordsInput) };
         for (const key of Object.keys(cleaned) as (keyof typeof cleaned)[]) {
             if (cleaned[key] === null) (cleaned as any)[key] = undefined;
         }
@@ -575,6 +589,16 @@ export function InmuebleForm({
                                         onChange={setPublicacion("descripcion")}
                                     >
                                     </textarea>
+                                </Field>
+
+                                <Field label="Keywords de búsqueda" className="col-span-3">
+                                    <input
+                                        type="text"
+                                        placeholder={"p.ej. piscina, jardín, cerca de escuela (separadas por comas)"}
+                                        value={keywordsInput}
+                                        onChange={(e) => setKeywordsInput(e.target.value)}
+                                        className={inputCls}
+                                    />
                                 </Field>
 
                                 {form.publicacion.portada
