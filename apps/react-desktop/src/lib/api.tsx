@@ -1,55 +1,24 @@
 import { failure, success, type Result } from "@/lib/result";
 import type { InmuebleInput, InmuebleSearch, UserProfile, UserRole, UserSessionInfo } from "@shared/schemas";
 
-export const getClientAuthToken = () => {
-    return localStorage.getItem("access_token");
-}
-
-export const getClientRefreshToken = () => {
-    return localStorage.getItem("refresh_token");
-}
-
-export const saveClientTokens = (access_token: string, refresh_token: string) => {
-    localStorage.setItem("access_token", access_token);
-    localStorage.setItem("refresh_token", refresh_token);
-}
-
-export const removeClientAuthToken = () => {
-    localStorage.removeItem("access_token");
-    localStorage.removeItem("refresh_token");
-}
-
-export const validateAuthToken = () => {
-    return null;
-}
+// Los tokens viven en cookies HttpOnly: el frontend nunca los lee ni los
+// envía en headers. Las peticiones al mismo origen incluyen las cookies
+// automáticamente (fetch usa credentials: "same-origin" por defecto).
 
 type UsersSessionData = {
     userId: string;
-    accessToken: string;
-    refreshToken: string;
 };
 
 async function authFetch(path: string, options: RequestInit = {}): Promise<Response> {
-    const res = await fetch(path, {
-        ...options,
-        headers: {
-            ...options.headers,
-            Authorization: `Bearer ${getClientAuthToken()}`,
-        },
-    });
+    const res = await fetch(path, options);
 
+    // El access token expira a los 15 min. Ante un 401 se intenta rotar la
+    // sesión y reintentar una vez.
     if (res.status === 401) {
         const refreshResult = await ApiEndpoints.v1.users.refresh();
         if (refreshResult.isSuccess) {
-            return fetch(path, {
-                ...options,
-                headers: {
-                    ...options.headers,
-                    Authorization: `Bearer ${getClientAuthToken()}`,
-                },
-            });
+            return fetch(path, options);
         }
-        removeClientAuthToken();
     }
 
     return res;
@@ -67,33 +36,22 @@ export const ApiEndpoints = {
                     }).then(r => r.json());
 
                     if (!data.success) return failure(new Error(data.message));
-                    return success({
-                        userId: String(data.user_id),
-                        accessToken: data.access_token,
-                        refreshToken: data.refresh_token,
-                    });
+                    return success({ userId: String(data.user_id) });
                 } catch {
                     return failure(new Error("Error en el servidor."))
                 }
 
             },
             refresh: async (): Promise<Result<null, Error>> => {
-                const refresh_token = getClientRefreshToken();
-                if (!refresh_token) return failure(new Error("No refresh token."));
-
                 try {
                     const data = await fetch("/api/v1/users/refresh", {
                         method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({ refresh_token }),
                     }).then(r => r.json());
 
                     if (!data.success) {
-                        removeClientAuthToken();
-                        return failure(new Error(data.message));
+                        return failure(new Error(data.message ?? "Sesión inválida."));
                     }
 
-                    saveClientTokens(data.access_token, data.refresh_token);
                     return success(null);
                 } catch {
                     return failure(new Error("Error en el servidor."));
@@ -130,11 +88,7 @@ export const ApiEndpoints = {
                 const res = await authFetch("/api/v1/users/me/password", {
                     method: "PUT",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({
-                        current_password,
-                        new_password,
-                        refresh_token: getClientRefreshToken(),
-                    }),
+                    body: JSON.stringify({ current_password, new_password }),
                 });
                 const data = await res.json();
                 if (!data.success) {
@@ -143,10 +97,7 @@ export const ApiEndpoints = {
                 return success(null);
             },
             sessions: async (): Promise<Result<UserSessionInfo[], Error>> => {
-                const res = await authFetch("/api/v1/users/me/sessions", {
-                    method: "GET",
-                    headers: { "X-Refresh-Token": getClientRefreshToken() ?? "" },
-                });
+                const res = await authFetch("/api/v1/users/me/sessions", { method: "GET" });
                 const data = await res.json();
                 if (!data.success) {
                     return failure(new Error(data.message ?? "Error en el servidor."));
@@ -162,11 +113,7 @@ export const ApiEndpoints = {
                 return success(null);
             },
             logoutAll: async (): Promise<Result<null, Error>> => {
-                const res = await authFetch("/api/v1/users/logout-all", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ refresh_token: getClientRefreshToken() }),
-                });
+                const res = await authFetch("/api/v1/users/logout-all", { method: "POST" });
                 const data = await res.json();
                 if (!data.success) {
                     return failure(new Error(data.message ?? "Error en el servidor."));
@@ -174,15 +121,10 @@ export const ApiEndpoints = {
                 return success(null);
             },
             logout: async (): Promise<Result<null, Error>> => {
-                const refresh_token = getClientRefreshToken();
+                // El servidor invalida la sesión y borra las cookies.
                 try {
                     const data = await fetch("/api/v1/users/logout", {
                         method: "POST",
-                        headers: {
-                            "Content-Type": "application/json",
-                            "Authorization": `Bearer ${getClientAuthToken()}`,
-                        },
-                        body: JSON.stringify({ refresh_token }),
                     }).then(r => r.json());
                     if (!data.success) {
                         return failure(new Error("No se pudo cerrar la sesión."))
@@ -190,10 +132,6 @@ export const ApiEndpoints = {
                     return success(null);
                 } catch {
                     return failure(new Error("Error en el servidor."));
-                } finally {
-                    // El cierre de sesión local siempre procede, aunque el
-                    // servidor no responda.
-                    removeClientAuthToken();
                 }
             },
         },
@@ -221,9 +159,8 @@ export const ApiEndpoints = {
         },
         uploads: {
             list: async () => {
-                const data = await fetch("/api/v1/uploads/list", {
+                const data = await authFetch("/api/v1/uploads/list", {
                     method: "GET",
-                    headers: { "Authorization": `Bearer ${getClientAuthToken()}` },
                 }).then(r => r.json());
                 if (!data.success) return failure(new Error("Error en el servidor."));
                 return success(data.uploads);
@@ -231,11 +168,8 @@ export const ApiEndpoints = {
             new: async (file: File) => {
                 const formData = new FormData();
                 formData.append("file", file);
-                const data = await fetch("/api/v1/uploads/new", {
+                const data = await authFetch("/api/v1/uploads/new", {
                     method: "POST",
-                    headers: {
-                        Authorization: `Bearer ${getClientAuthToken()}`,
-                    },
                     body: formData,
                 }).then(r => r.json());
                 //console.log(data);
@@ -247,8 +181,10 @@ export const ApiEndpoints = {
         },
         inmuebles: {
             list: async (params?: InmuebleSearch) => {
-                // Público puro: NUNCA envía el token. La página pública no puede
-                // contaminarse con drafts/privados aunque haya sesión activa.
+                // Público puro: aunque la cookie de sesión viaje sola (es
+                // HttpOnly y se adjunta a todo /api/v1), este endpoint la
+                // ignora, así que la página pública nunca se contamina con
+                // drafts/privados.
                 const qs = params == null
                     ? ""
                     : new URLSearchParams(
@@ -265,27 +201,24 @@ export const ApiEndpoints = {
             },
             listAll: async () => {
                 // Dashboard: todos los no borrados (incluye drafts y privados).
-                const data = await fetch("/api/v1/inmuebles/list/all", {
+                const data = await authFetch("/api/v1/inmuebles/list/all", {
                     method: "GET",
-                    headers: { "Authorization": `Bearer ${getClientAuthToken()}` },
                 }).then(r => r.json());
                 if (!data.success) return failure(new Error("Error en el servidor."));
                 return success(data.inmuebles);
             },
             get: async (id: string) => {
-                const data = await fetch(`/api/v1/inmuebles/${id}`, {
+                const data = await authFetch(`/api/v1/inmuebles/${id}`, {
                     method: "GET",
-                    headers: { "Authorization": `Bearer ${getClientAuthToken()}` },
                 }).then(r => r.json());
                 if (!data.success) return failure(new Error("Error en el servidor."));
                 return success(data.inmueble);
             },
             save: async (inmueble: InmuebleInput) => {
-                const data = await fetch(`/api/v1/inmuebles/new`, {
+                const data = await authFetch(`/api/v1/inmuebles/new`, {
                     method: "POST",
                     headers: {
                         "Content-Type": "application/json",
-                        "Authorization": `Bearer ${getClientAuthToken()}`
                     },
                     body: JSON.stringify(inmueble),
                 }).then(r => r.json());
@@ -295,11 +228,10 @@ export const ApiEndpoints = {
                 return success(data);
             },
             update: async (id: string, inmueble: InmuebleInput) => {
-                const data = await fetch(`/api/v1/inmuebles/${id}`, {
+                const data = await authFetch(`/api/v1/inmuebles/${id}`, {
                     method: "PUT",
                     headers: {
                         "Content-Type": "application/json",
-                        "Authorization": `Bearer ${getClientAuthToken()}`,
                     },
                     body: JSON.stringify(inmueble),
                 }).then(r => r.json());

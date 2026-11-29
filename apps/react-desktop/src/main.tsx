@@ -5,6 +5,12 @@ import { RouterProvider, createRouter } from '@tanstack/react-router'
 import { routeTree } from "./routeTree.gen";
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
+// Limpieza única: versiones anteriores guardaban los tokens en localStorage.
+// Ahora viven en cookies HttpOnly y estos valores ya no se usan.
+localStorage.removeItem("access_token");
+localStorage.removeItem("refresh_token");
+localStorage.removeItem("user_id");
+
 const queryClient = new QueryClient();
 
 const router = createRouter({

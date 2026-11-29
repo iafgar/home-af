@@ -1,24 +1,20 @@
 import { createFileRoute, Outlet, redirect } from '@tanstack/react-router'
 import { Dashboard } from '@/components/dashboard';
-import { ApiEndpoints, getClientAuthToken, removeClientAuthToken } from '@/lib/api';
+import { getCachedProfile } from '@/lib/session';
 
 export const Route = createFileRoute('/dash/_authenticated')({
     component: RouteComponent,
     beforeLoad: async () => {
-        const token = getClientAuthToken();
-        if (!token) {
+        // getCachedProfile() reutiliza el perfil durante 5 min. El primer
+        // acceso de cada carga de página consulta GET /users/me; las
+        // navegaciones siguientes no repiten el request. Las rutas hijas
+        // usan el perfil del context (p.ej. el rol de /dash/users).
+        const profile = await getCachedProfile();
+        if (profile == null) {
             throw redirect({ to: "/dash/login" });
         }
 
-        // me() valida la sesión igual que ping(), pero además devuelve el
-        // perfil. Las rutas hijas usan ese perfil, p.ej. el rol de /dash/users.
-        const result = await ApiEndpoints.v1.users.me();
-        if (!result.isSuccess) {
-            removeClientAuthToken();
-            throw redirect({ to: "/dash/login" });
-        }
-
-        return { profile: result.value };
+        return { profile };
     }
 })
 

@@ -67,6 +67,7 @@ export type AccessTokenPayload = {
 };
 
 const ACCESS_TOKEN_TTL_S = 15 * 60;
+export { ACCESS_TOKEN_TTL_S };
 
 export async function signAccessToken(
     secret: string,

@@ -2,6 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { ApiEndpoints } from '@/lib/api'
 import { formatDate } from '@/lib/utils'
+import { invalidateProfile } from '@/lib/session'
 import { useToast } from '@/components/toast'
 import type { UserProfile, UserSessionInfo } from '@shared/schemas'
 
@@ -70,6 +71,9 @@ function RouteComponent() {
 
     setProfile((p) => ({ ...p, email }));
     setEmailPassword("");
+    // El perfil cacheado tiene el correo viejo: se invalida para que la
+    // próxima navegación lo vuelva a pedir.
+    invalidateProfile();
     toast({ variant: "success", message: "Correo actualizado." });
   };
 

@@ -1,6 +1,7 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
 import { ApiEndpoints } from "@/lib/api";
+import { invalidateProfile } from "@/lib/session";
 
 const Header = () => {
   const navigate = useNavigate();
@@ -9,6 +10,7 @@ const Header = () => {
   const handleLogout = async () => {
     setLoggingOut(true);
     await ApiEndpoints.v1.users.logout();
+    invalidateProfile();
     navigate({ to: "/dash/login" });
   };
 

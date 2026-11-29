@@ -1,6 +1,7 @@
 import type { Context, Next } from "hono";
 import type { Env } from "../env";
 import { verifyAccessToken, type AccessTokenPayload } from "../auth";
+import { readAccessToken } from "../cookies";
 
 export type AppEnv = {
     Bindings: Env;
@@ -9,22 +10,19 @@ export type AppEnv = {
     };
 };
 
-function extractBearerToken(c: Context<AppEnv>): string | null {
-    const header = c.req.header("Authorization");
-    if (header == null) return null;
-    const match = header.match(/^Bearer\s+(.+)$/i);
-    return match != null ? match[1] : null;
+// El access token viaja en la cookie HttpOnly `access_token`; el frontend ya
+// no lo maneja ni lo envía en un header Authorization.
+async function getUser(c: Context<AppEnv>): Promise<AccessTokenPayload | null> {
+    const token = readAccessToken(c);
+    if (token == null) return null;
+    return verifyAccessToken(c.env.JWT_SECRET, token);
 }
 
-// Requiere un access token válido. Responde 401 si falta o es inválido:
+// Requiere una sesión válida. Responde 401 si falta la cookie o es inválida:
 // el frontend (authFetch en api.tsx) depende del status 401 para intentar
-// refrescar el token y reintentar la petición.
+// refrescar la sesión y reintentar la petición.
 export async function requireAuth(c: Context<AppEnv>, next: Next) {
-    const token = extractBearerToken(c);
-    if (token == null) {
-        return c.json({ success: false, message: "Falta el token de acceso." }, 401);
-    }
-    const payload = await verifyAccessToken(c.env.JWT_SECRET, token);
+    const payload = await getUser(c);
     if (payload == null) {
         return c.json({ success: false, message: "Credenciales inválidas." }, 401);
     }
@@ -32,16 +30,13 @@ export async function requireAuth(c: Context<AppEnv>, next: Next) {
     await next();
 }
 
-// Si viene un token válido lo deja en c.var.user; si no (o es inválido),
-// continúa como anónimo. Se usa en rutas públicas con contenido protegido
-// (p.ej. GET /inmuebles/:id para ver drafts desde el dashboard).
+// Si hay una sesión válida la deja en c.var.user; si no, continúa como
+// anónimo. Se usa en rutas públicas con contenido protegido (p.ej.
+// GET /inmuebles/:id para ver drafts desde el dashboard).
 export async function optionalAuth(c: Context<AppEnv>, next: Next) {
-    const token = extractBearerToken(c);
-    if (token != null) {
-        const payload = await verifyAccessToken(c.env.JWT_SECRET, token);
-        if (payload != null) {
-            c.set("user", payload);
-        }
+    const payload = await getUser(c);
+    if (payload != null) {
+        c.set("user", payload);
     }
     await next();
 }

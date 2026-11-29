@@ -1,5 +1,6 @@
-import { ApiEndpoints, getClientAuthToken, saveClientTokens } from "@/lib/api";
-import { useState } from "react";
+import { ApiEndpoints } from "@/lib/api";
+import { invalidateProfile } from "@/lib/session";
+import { useState, type FormEvent } from "react";
 import { useNavigate } from "@tanstack/react-router";
 
 export default function Login({ onLoginSuccess }: { onLoginSuccess: string }) {
@@ -10,15 +11,16 @@ export default function Login({ onLoginSuccess }: { onLoginSuccess: string }) {
     const [error, setError] = useState<null | string>(null);
     const [loading, setLoading] = useState(false);
 
-    const handleSubmit = async (e: React.ChangeEvent<any>) => {
+    const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
         e.preventDefault();
         setError(null);
         setLoading(true);
 
         const result = await ApiEndpoints.v1.users.login(username, password);
         if (result.isSuccess) {
-            saveClientTokens(result.value.accessToken, result.value.refreshToken);
-            localStorage.setItem("user_id", result.value.userId);
+            // El login setea las cookies HttpOnly; solo hay que invalidar el
+            // perfil cacheado para que el dashboard lo vuelva a pedir.
+            invalidateProfile();
             setTimeout(() => navigate({ to: onLoginSuccess }), 500);
         } else {
             setError(result.error.message);
@@ -26,16 +28,6 @@ export default function Login({ onLoginSuccess }: { onLoginSuccess: string }) {
 
         setLoading(false);
     };
-
-    if (getClientAuthToken()) {
-        return (
-            <div className="flex min-h-screen items-center justify-center bg-gray-50">
-                <div className="rounded-xl border border-gray-200 bg-white p-8 text-center shadow-sm">
-                    <p className="text-sm text-gray-500">Sesión iniciada. Redireccionando...</p>
-                </div>
-            </div>
-        );
-    }
 
     return (
         <div className="flex min-h-screen items-center justify-center bg-gray-50" >
@@ -89,6 +81,6 @@ export default function Login({ onLoginSuccess }: { onLoginSuccess: string }) {
                     </button>
                 </form>
             </div>
-        </div >
+        </div>
     );
 }

@@ -13,6 +13,7 @@ import {
     verifyPassword,
     REFRESH_TOKEN_TTL_MS,
 } from "../auth";
+import { clearAuthCookies, readRefreshToken, setAuthCookies } from "../cookies";
 import { requireAuth, type AppEnv } from "../middleware/auth";
 import type { Env } from "../env";
 
@@ -21,7 +22,7 @@ const users = new Hono<AppEnv>();
 type SessionUser = { id: number; role: string; username: string };
 
 // Crea una sesión nueva (fila en user_sessions + access token) y devuelve
-// ambos tokens. El frontend guarda los dos en localStorage.
+// ambos tokens. El caller los deja en cookies HttpOnly.
 async function createSession(env: Env, user: SessionUser): Promise<{ access_token: string; refresh_token: string }> {
     const refresh_token = generateRefreshToken();
     const expires_at = Date.now() + REFRESH_TOKEN_TTL_MS;
@@ -69,7 +70,7 @@ users.post("/register", async (c) => {
 });
 
 // POST /api/v1/users/login  { username, password }
-// → { success, user_id, access_token, refresh_token } | { success: false, message }
+// → { success, user_id } (los tokens se setean como cookies HttpOnly)
 users.post("/login", async (c) => {
     const body = await c.req.json().catch(() => null);
     const parsed = userLoginSchema.safeParse(body);
@@ -94,16 +95,18 @@ users.post("/login", async (c) => {
         username: row.username,
     });
 
-    return c.json({ success: true, user_id: row.id, access_token, refresh_token });
+    setAuthCookies(c, { access_token, refresh_token });
+
+    // Los tokens no viajan en el body: viven en cookies HttpOnly.
+    return c.json({ success: true, user_id: row.id });
 });
 
-// POST /api/v1/users/refresh  { refresh_token }
+// POST /api/v1/users/refresh  (cookie refresh_token)
 // Rota la sesión: invalida el refresh token actual y emite uno nuevo junto
-// con un access token nuevo. El frontend guarda ambos.
+// con un access token nuevo. Ambos se re-setean como cookies.
 users.post("/refresh", async (c) => {
-    const body = await c.req.json().catch(() => null);
-    const refresh_token = (body as { refresh_token?: unknown } | null)?.refresh_token;
-    if (typeof refresh_token !== "string" || refresh_token.length === 0) {
+    const refresh_token = readRefreshToken(c);
+    if (refresh_token == null) {
         return c.json({ success: false, message: "Falta el refresh token." }, 400);
     }
 
@@ -137,10 +140,12 @@ users.post("/refresh", async (c) => {
         username: session.username,
     });
 
-    return c.json({ success: true, ...tokens });
+    setAuthCookies(c, tokens);
+
+    return c.json({ success: true });
 });
 
-// POST /api/v1/users/ping  (Bearer)
+// POST /api/v1/users/ping  (cookie)
 // Solo valida el access token. Debe responder 401 cuando es inválido:
 // el frontend usa ese status para disparar el refresh y reintentar.
 users.post("/ping", requireAuth, async (c) => {
@@ -148,23 +153,23 @@ users.post("/ping", requireAuth, async (c) => {
     return c.json({ success: true, user_id: user?.sub });
 });
 
-// POST /api/v1/users/logout  (Bearer + { refresh_token })
-// Marca la sesión como inválida para que el refresh token ya no sirva.
-users.post("/logout", requireAuth, async (c) => {
-    const user = c.get("user");
-    const body = await c.req.json().catch(() => null);
-    const refresh_token = (body as { refresh_token?: unknown } | null)?.refresh_token;
-    if (typeof refresh_token === "string" && refresh_token.length > 0) {
+// POST /api/v1/users/logout  (cookie refresh_token)
+// Invalida la sesión y borra ambas cookies. No exige access token: aunque
+// haya expirado, el refresh token en la cookie basta para cerrar la sesión.
+users.post("/logout", async (c) => {
+    const refresh_token = readRefreshToken(c);
+    if (refresh_token != null) {
         await c.env.DB.prepare(
-            "UPDATE user_sessions SET status = 'invalid' WHERE token = ? AND user_id = ?",
+            "UPDATE user_sessions SET status = 'invalid' WHERE token = ?",
         )
-            .bind(refresh_token, user?.sub)
+            .bind(refresh_token)
             .run();
     }
+    clearAuthCookies(c);
     return c.json({ success: true });
 });
 
-// GET /api/v1/users/me  (Bearer)
+// GET /api/v1/users/me  (cookie)
 // Perfil del usuario autenticado. El frontend lo usa para conocer el rol
 // (p.ej. mostrar u ocultar el panel de usuarios) y para la página de cuenta.
 users.get("/me", requireAuth, async (c) => {
@@ -180,7 +185,7 @@ users.get("/me", requireAuth, async (c) => {
     return c.json({ success: true, user: row });
 });
 
-// PUT /api/v1/users/me/email  (Bearer + { email, current_password })
+// PUT /api/v1/users/me/email  (cookie + { email, current_password })
 // Pide la contraseña actual y valida que el email no esté en uso.
 users.put("/me/email", requireAuth, async (c) => {
     const user = c.get("user");
@@ -220,9 +225,9 @@ users.put("/me/email", requireAuth, async (c) => {
     return c.json({ success: true });
 });
 
-// PUT /api/v1/users/me/password  (Bearer + { current_password, new_password, refresh_token? })
+// PUT /api/v1/users/me/password  (cookie + { current_password, new_password })
 // Verifica la contraseña actual e invalida las demás sesiones (la sesión
-// actual se identifica por su refresh_token y se conserva).
+// actual se identifica por la cookie refresh_token y se conserva).
 users.put("/me/password", requireAuth, async (c) => {
     const user = c.get("user");
     const body = await c.req.json().catch(() => null);
@@ -252,8 +257,8 @@ users.put("/me/password", requireAuth, async (c) => {
 
     // Cierra las demás sesiones para que un cambio de contraseña expulse a
     // cualquier otra sesión abierta.
-    const refresh_token = (body as { refresh_token?: unknown } | null)?.refresh_token;
-    if (typeof refresh_token === "string" && refresh_token.length > 0) {
+    const refresh_token = readRefreshToken(c);
+    if (refresh_token != null) {
         await c.env.DB.prepare(
             "UPDATE user_sessions SET status = 'invalid' WHERE user_id = ? AND token <> ? AND status = 'valid'",
         )
@@ -270,12 +275,12 @@ users.put("/me/password", requireAuth, async (c) => {
     return c.json({ success: true });
 });
 
-// GET /api/v1/users/me/sessions  (Bearer + header X-Refresh-Token)
-// Lista las sesiones válidas del usuario. El refresh token actual llega por
-// header para marcar cuál es la sesión en uso; los tokens nunca se devuelven.
+// GET /api/v1/users/me/sessions  (cookie)
+// Lista las sesiones válidas del usuario. La cookie refresh_token marca cuál
+// es la sesión en uso; los tokens nunca se devuelven.
 users.get("/me/sessions", requireAuth, async (c) => {
     const user = c.get("user");
-    const currentToken = c.req.header("X-Refresh-Token") ?? "";
+    const currentToken = readRefreshToken(c) ?? "";
     const rows = await c.env.DB.prepare(
         `SELECT id, token, created_at, expires_at
          FROM user_sessions
@@ -295,7 +300,7 @@ users.get("/me/sessions", requireAuth, async (c) => {
     return c.json({ success: true, sessions });
 });
 
-// DELETE /api/v1/users/me/sessions/:id  (Bearer)
+// DELETE /api/v1/users/me/sessions/:id  (cookie)
 // Cierra una sesión puntual (solo si pertenece al usuario autenticado).
 users.delete("/me/sessions/:id", requireAuth, async (c) => {
     const user = c.get("user");
@@ -311,13 +316,12 @@ users.delete("/me/sessions/:id", requireAuth, async (c) => {
     return c.json({ success: true });
 });
 
-// POST /api/v1/users/logout-all  (Bearer + { refresh_token? })
+// POST /api/v1/users/logout-all  (cookie)
 // Cierra todas las sesiones excepto la actual.
 users.post("/logout-all", requireAuth, async (c) => {
     const user = c.get("user");
-    const body = await c.req.json().catch(() => null);
-    const refresh_token = (body as { refresh_token?: unknown } | null)?.refresh_token;
-    if (typeof refresh_token === "string" && refresh_token.length > 0) {
+    const refresh_token = readRefreshToken(c);
+    if (refresh_token != null) {
         await c.env.DB.prepare(
             "UPDATE user_sessions SET status = 'invalid' WHERE user_id = ? AND token <> ? AND status = 'valid'",
         )

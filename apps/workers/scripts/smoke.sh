@@ -64,6 +64,9 @@ inlist() { # inlist "<ids>" <id> → incluido | ausente
 
 echo "== users =="
 
+# Cookie jar: los tokens viven en cookies HttpOnly, no en el body.
+JAR="$TMP/cookies.txt"
+
 # Registro (usuario único por corrida)
 SUFJO="$RANDOM$RANDOM"
 REG_CODE=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/users/register" \
@@ -72,22 +75,21 @@ REG_CODE=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/users/register"
 check "register responde 201" "201" "$REG_CODE"
 
 # Login del admin (seed: admin / admin1234)
-LOGIN_BODY=$(curl -s -X POST "$BASE/users/login" \
+LOGIN_BODY=$(curl -s -c "$JAR" -X POST "$BASE/users/login" \
     -H "Content-Type: application/json" \
     -d '{"username":"admin","password":"admin1234"}')
 code "login admin" "true" "$LOGIN_BODY"
-ACCESS=$(echo "$LOGIN_BODY" | jpath access_token)
-REFRESH=$(echo "$LOGIN_BODY" | jpath refresh_token)
-check "login devuelve access_token" "set" "$([ -n "$ACCESS" ] && echo set)"
-check "login devuelve refresh_token" "set" "$([ -n "$REFRESH" ] && echo set)"
+check "login setea cookie access_token" "1" "$(grep -c 'access_token' "$JAR")"
+check "login setea cookie refresh_token" "1" "$(grep -c 'refresh_token' "$JAR")"
+check "login no devuelve los tokens en el body" "" "$(echo "$LOGIN_BODY" | jpath access_token)"
 
-# Ping sin token → 401
+# Ping sin cookie → 401
 PING_CODE=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/users/ping")
-check "ping sin token → HTTP 401" "401" "$PING_CODE"
+check "ping sin cookie → HTTP 401" "401" "$PING_CODE"
 
-# Ping con token válido
-PING_BODY=$(curl -s -X POST "$BASE/users/ping" -H "Authorization: Bearer $ACCESS")
-code "ping con token" "true" "$PING_BODY"
+# Ping con la cookie de sesión
+PING_BODY=$(curl -s -b "$JAR" -X POST "$BASE/users/ping")
+code "ping con cookie" "true" "$PING_BODY"
 
 # Credenciales incorrectas
 BAD_LOGIN=$(curl -s -X POST "$BASE/users/login" \
@@ -97,25 +99,20 @@ code "login con password incorrecto" "false" "$BAD_LOGIN"
 
 echo "== refresh / rotación =="
 
-REFRESH_BODY=$(curl -s -X POST "$BASE/users/refresh" \
-    -H "Content-Type: application/json" \
-    -d "{\"refresh_token\":\"$REFRESH\"}")
+OLD_REFRESH=$(awk '$6=="refresh_token"{print $7}' "$JAR")
+REFRESH_BODY=$(curl -s -b "$JAR" -c "$JAR" -X POST "$BASE/users/refresh")
 code "refresh válido" "true" "$REFRESH_BODY"
-NEW_ACCESS=$(echo "$REFRESH_BODY" | jpath access_token)
-NEW_REFRESH=$(echo "$REFRESH_BODY" | jpath refresh_token)
+NEW_REFRESH=$(awk '$6=="refresh_token"{print $7}' "$JAR")
+check "refresh rota el refresh token" "rotado" "$([ "$NEW_REFRESH" != "$OLD_REFRESH" ] && echo rotado || echo igual)"
 
 # El token rotado ya no debe servir otra vez
-REUSE_BODY=$(curl -s -X POST "$BASE/users/refresh" \
-    -H "Content-Type: application/json" \
-    -d "{\"refresh_token\":\"$REFRESH\"}")
+REUSE_BODY=$(curl -s -X POST "$BASE/users/refresh" -H "Cookie: refresh_token=$OLD_REFRESH")
 code "refresh token viejo queda invalidado" "false" "$REUSE_BODY"
-
-ACCESS="$NEW_ACCESS"; REFRESH="$NEW_REFRESH"
 
 echo "== uploads =="
 
 UPLOAD_BODY=$(curl -s -X POST "$BASE/uploads/new" \
-    -H "Authorization: Bearer $ACCESS" \
+    -b "$JAR" \
     -F "file=@$TMP/pixel.png;type=image/png")
 code "upload nuevo" "true" "$UPLOAD_BODY"
 UPLOAD_ID=$(echo "$UPLOAD_BODY" | jpath uploads.id)
@@ -129,7 +126,7 @@ else
     check "GET /uploads/:id devuelve el binario exacto" "igual" "distinto"
 fi
 
-LIST_BODY=$(curl -s "$BASE/uploads/list" -H "Authorization: Bearer $ACCESS")
+LIST_BODY=$(curl -s "$BASE/uploads/list" -b "$JAR")
 code "uploads/list" "true" "$LIST_BODY"
 
 LIST_CODE=$(curl -s -o /dev/null -w '%{http_code}' "$BASE/uploads/list")
@@ -140,7 +137,7 @@ echo "== inmuebles =="
 # Casa publicada
 CASA_JSON='{"tipo":"casa","status":"public","contrato":"venta","publicacion":{"portada":0,"titulo":"Casa smoke","descripcion":"Casa de prueba del smoke test.","contacto":{"nombre":"Smoke","email":"smoke@home-af.local"},"carrusel":[]},"area00":10000,"precio00":1000000,"estado":"Edo. Mex.","municipio":"Toluca","codigo_postal":"50000","asentamiento":"Downtown","tipo_asentamiento":"Colonia","num_exterior":"42","metros_construidos00":8000,"num_areas":2,"num_recamaras":2,"num_banos":1}'
 NEW_BODY=$(curl -s -X POST "$BASE/inmuebles/new" \
-    -H "Authorization: Bearer $ACCESS" -H "Content-Type: application/json" \
+    -b "$JAR" -H "Content-Type: application/json" \
     -d "$CASA_JSON")
 code "POST /inmuebles/new (casa)" "true" "$NEW_BODY"
 CASA_ID=$(echo "$NEW_BODY" | jpath id)
@@ -148,7 +145,7 @@ CASA_ID=$(echo "$NEW_BODY" | jpath id)
 # Draft (no debe salir en el listado público)
 DRAFT_JSON='{"tipo":"terreno","status":"draft","contrato":"renta","publicacion":{"portada":0,"titulo":"Terreno smoke","descripcion":"Terreno de prueba.","contacto":{"nombre":"Smoke","telefono":"555"},"carrusel":[]},"area00":5000,"precio00":50000,"estado":"Edo. Mex.","municipio":"Toluca","codigo_postal":"50000","asentamiento":"Downtown","tipo_asentamiento":"Colonia","num_exterior":"S/N","regimen_propiedad":"Privada","uso_suelo":"Habitacional","metros_frente00":1000,"metros_fondo00":2000}'
 DRAFT_BODY=$(curl -s -X POST "$BASE/inmuebles/new" \
-    -H "Authorization: Bearer $ACCESS" -H "Content-Type: application/json" \
+    -b "$JAR" -H "Content-Type: application/json" \
     -d "$DRAFT_JSON")
 DRAFT_ID=$(echo "$DRAFT_BODY" | jpath id)
 
@@ -177,13 +174,13 @@ check "list NO incluye el draft" "ausente" "$DRAFT_IN_LIST"
 # Detalle: anónimo solo ve públicos; autenticado ve drafts
 GET_DRAFT_CODE=$(curl -s -o /dev/null -w '%{http_code}' "$BASE/inmuebles/$DRAFT_ID")
 check "GET draft anónimo → HTTP 404" "404" "$GET_DRAFT_CODE"
-GET_DRAFT_AUTH=$(curl -s "$BASE/inmuebles/$DRAFT_ID" -H "Authorization: Bearer $ACCESS")
+GET_DRAFT_AUTH=$(curl -s "$BASE/inmuebles/$DRAFT_ID" -b "$JAR")
 code "GET draft autenticado" "true" "$GET_DRAFT_AUTH"
 
 # Validación: casa sin metros_construidos00 debe fallar
 INVALID_JSON='{"tipo":"casa","status":"draft","contrato":"venta","publicacion":{"portada":0,"titulo":"x","descripcion":"x","contacto":{"nombre":"x"}},"area00":1,"precio00":1,"estado":"x","municipio":"x","codigo_postal":"x","asentamiento":"x","tipo_asentamiento":"x","num_exterior":"x","num_areas":1}'
 INVALID_BODY=$(curl -s -X POST "$BASE/inmuebles/new" \
-    -H "Authorization: Bearer $ACCESS" -H "Content-Type: application/json" \
+    -b "$JAR" -H "Content-Type: application/json" \
     -d "$INVALID_JSON")
 code "POST inmueble inválido → success false" "false" "$INVALID_BODY"
 
@@ -195,7 +192,7 @@ UPDATE_JSON=$(echo "$CASA_JSON" | node -e '
         console.log(JSON.stringify(o));
     });')
 UPDATE_BODY=$(curl -s -X PUT "$BASE/inmuebles/$CASA_ID" \
-    -H "Authorization: Bearer $ACCESS" -H "Content-Type: application/json" \
+    -b "$JAR" -H "Content-Type: application/json" \
     -d "$UPDATE_JSON")
 code "PUT /inmuebles/:id" "true" "$UPDATE_BODY"
 GET_CASA=$(curl -s "$BASE/inmuebles/$CASA_ID")
@@ -205,14 +202,14 @@ check "el precio quedó actualizado" "999900" "$NEW_PRICE"
 echo "== listados separados =="
 
 # El listado público ya no depende de la sesión: con Bearer válido sigue solo public
-LIST_TOKEN=$(curl -s "$BASE/inmuebles/list" -H "Authorization: Bearer $ACCESS")
+LIST_TOKEN=$(curl -s "$BASE/inmuebles/list" -b "$JAR")
 code "list con Bearer sigue funcionando" "true" "$LIST_TOKEN"
 check "list con Bearer NO incluye el draft (sin contaminación)" "ausente" "$(inlist "$(echo "$LIST_TOKEN" | list_ids)" "$DRAFT_ID")"
 
 # list/all: dashboard
 ALL_CODE=$(curl -s -o /dev/null -w '%{http_code}' "$BASE/inmuebles/list/all")
 check "list/all sin token → HTTP 401" "401" "$ALL_CODE"
-LIST_ALL=$(curl -s "$BASE/inmuebles/list/all" -H "Authorization: Bearer $ACCESS")
+LIST_ALL=$(curl -s "$BASE/inmuebles/list/all" -b "$JAR")
 code "list/all autenticado" "true" "$LIST_ALL"
 check "list/all incluye el draft" "incluido" "$(inlist "$(echo "$LIST_ALL" | list_ids)" "$DRAFT_ID")"
 
@@ -245,15 +242,13 @@ check "rango de precio invertido → HTTP 400" "400" "$F_INV"
 
 echo "== logout =="
 
-LOGOUT_BODY=$(curl -s -X POST "$BASE/users/logout" \
-    -H "Authorization: Bearer $ACCESS" -H "Content-Type: application/json" \
-    -d "{\"refresh_token\":\"$REFRESH\"}")
+LOGOUT_BODY=$(curl -s -b "$JAR" -c "$JAR" -X POST "$BASE/users/logout")
 code "logout" "true" "$LOGOUT_BODY"
+check "logout borra la cookie access_token" "0" "$(grep -c 'access_token' "$JAR")"
+check "logout borra la cookie refresh_token" "0" "$(grep -c 'refresh_token' "$JAR")"
 
-# El refresh token invalidado por logout ya no debe servir
-AFTER_LOGOUT=$(curl -s -X POST "$BASE/users/refresh" \
-    -H "Content-Type: application/json" \
-    -d "{\"refresh_token\":\"$REFRESH\"}")
+# Sin cookies ya no hay sesión que refrescar
+AFTER_LOGOUT=$(curl -s -b "$JAR" -X POST "$BASE/users/refresh")
 code "refresh tras logout falla" "false" "$AFTER_LOGOUT"
 
 echo
