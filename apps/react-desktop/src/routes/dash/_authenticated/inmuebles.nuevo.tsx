@@ -1,6 +1,6 @@
 import { InmuebleForm } from '@/components/inmueble-form';
 import { ApiEndpoints } from '@/lib/api';
-import { type InmuebleInput } from '@packages/ts-shared/schemas';
+import { type InmuebleInput } from '@shared/schemas';
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 
 export const Route = createFileRoute('/dash/_authenticated/inmuebles/nuevo')({

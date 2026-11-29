@@ -1,5 +1,5 @@
 import { ApiEndpoints } from '@/lib/api';
-import { type Inmueble } from '@packages/ts-shared/schemas';
+import { type Inmueble } from '@shared/schemas';
 import { createFileRoute } from '@tanstack/react-router'
 import { useEffect, useState } from 'react';
 import { Carousel } from '@/components/carousel';
@@ -13,13 +13,11 @@ export const Route = createFileRoute('/_hidden/inmuebles/$id')({
 function RouteComponent() {
   const { id } = Route.useParams();
   const [inmueble, setInmueble] = useState<Inmueble | null>(null);
-  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     const fetchData = async () => {
       const result = await ApiEndpoints.v1.inmuebles.get(id);
       if (!result.isSuccess) {
-        setError(result.error.message);
         return;
       }
       setInmueble(result.value);
@@ -94,9 +92,11 @@ function RouteComponent() {
         </div>
       </section>
 
-      <section id="" className='py-4'>
-        <Carousel slides={carouselSlides} />
-      </section>
+      {carouselSlides.length > 0 && (
+        <section id="" className='py-4'>
+          <Carousel slides={carouselSlides} />
+        </section>
+      )}
 
       <section id="" className="py-4 grid grid-cols-2">
         <div className="p-4 lg:p-12">

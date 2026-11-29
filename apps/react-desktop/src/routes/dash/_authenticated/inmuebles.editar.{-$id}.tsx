@@ -2,8 +2,8 @@ import { InmuebleForm } from '@/components/inmueble-form';
 import LoadingSpinner from '@/components/loading-spinner';
 import { useToast } from '@/components/toast';
 import { ApiEndpoints } from '@/lib/api';
-import { type InmuebleInput } from '@packages/ts-shared/schemas';
-import { createFileRoute, useNavigate, useRouter } from '@tanstack/react-router'
+import { type InmuebleInput } from '@shared/schemas';
+import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { useEffect, useState } from 'react';
 
 export const Route = createFileRoute(
@@ -14,7 +14,6 @@ export const Route = createFileRoute(
 
 function RouteComponent() {
   const { toast } = useToast();
-  const navigate = useNavigate();
   const router = useRouter();
   const { id } = Route.useParams();
   const [inmuebleData, setInmuebleData] = useState<InmuebleInput>();

@@ -1,0 +1,136 @@
+# home-af workers
+
+Backend de Home Asesores Inmobiliarios: **Cloudflare Workers + Hono + D1 + R2**.
+
+Reconstruido a partir de las llamadas de `apps/react-desktop/src/lib/api.tsx` y los
+schemas zod compartidos en `apps/packages/ts-shared/schemas.ts` (misma fuente de
+verdad para frontend y backend).
+
+## Requisitos
+
+- Node 24+ (npm)
+- Wrangler (`npm install` lo instala como devDependency)
+
+> **Nota sobre la versión de wrangler:** está fijada en `4.104.0` a propósito.
+> El workerd de las versiones recientes (p.ej. 1.20261127, wrangler 4.169) sufre
+> un segfault tras ~45s sin peticiones en Linux con glibc/kernel recientes
+> (Fedora 44 / kernel 6.19 en las pruebas) — incluso con un worker
+> hello-world y en modo interactivo, así que no es culpa de esta aplicación.
+> El workerd de wrangler 4.104.0 (junio 2026) es estable. Para reintentar con
+> una versión nueva: subir `wrangler` y `compatibility_date` en
+> `package.json`/`wrangler.jsonc`, y verificar que `npm run dev` sobreviva
+> unos minutos inactivo.
+
+
+## Puesta en marcha (desarrollo local)
+
+```bash
+cd apps/workers
+npm install
+
+# Ojo: npm bloquea los postinstall de esbuild/workerd (descargan el binario del runtime).
+npm install-scripts approve esbuild
+npm install-scripts approve workerd
+
+# Solo la primera vez o si borraste .wrangler/ (estado local):
+npm run migrate   # aplica migrations/ a la D1 local
+npm run seed      # usuario admin + inmuebles de ejemplo
+
+npm run dev       # wrangler dev → http://localhost:3000
+```
+
+El `dev` del frontend (`apps/react-desktop`) ya proxyfica `/api` a
+`http://localhost:3000`, así que no hay que tocar nada ahí.
+
+## Smoke test
+
+Con `wrangler dev` corriendo en otra terminal:
+
+```bash
+npm run smoke
+```
+
+Ejercicio el contrato completo: registro, login, ping 401, rotación de refresh
+tokens, subida y descarga de archivos (R2), CRUD de inmuebles con la unión
+discriminada casa/terreno/otro, filtrado del listado público y logout.
+
+## Seed
+
+| Campo | Valor |
+|---|---|
+| Usuario | `admin` |
+| Contraseña | `admin1234` |
+| Rol | `admin` |
+
+Cámbiala o crea usuarios nuevos con `POST /api/v1/users/register`.
+
+El seed deja dos inmuebles: una **casa publicada** (visible en `/`) y un
+**terreno en draft** (invisible en el listado público, editable desde el dash).
+
+## API
+
+Todas las respuestas son JSON con un campo booleano `success`. Los errores
+llevan `message` y, si son de validación, `errors` (mapa `campo → mensaje`).
+
+### Autenticación
+
+- `POST /api/v1/users/register` — `{ username, email, password }` → `{ success, user_id }`
+- `POST /api/v1/users/login` — `{ username, password }` → `{ success, user_id, access_token, refresh_token }`
+- `POST /api/v1/users/refresh` — `{ refresh_token }` → **rota ambos tokens** → `{ success, access_token, refresh_token }`
+- `POST /api/v1/users/ping` — `Bearer <access>` → `{ success }`. **Responde 401 si el token es inválido**: el frontend usa ese status para refrescar y reintentar.
+- `POST /api/v1/users/logout` — `Bearer` + `{ refresh_token }` → invalida la sesión.
+
+El access token es un JWT HS256 (~15 min). El refresh token es opaco y vive en
+la tabla `user_sessions` (status `valid`/`invalid`, expira a los 30 días). Las
+contraseñas se hashean con PBKDF2 (SHA-256, 100k iteraciones) vía Web Crypto —
+bcrypt no está disponible en Workers.
+
+### Uploads
+
+- `GET /api/v1/uploads/list` — `Bearer` → `{ success, uploads: Upload[] }`
+- `POST /api/v1/uploads/new` — `Bearer`, multipart campo `file` (≤ 10 MB) → `{ success, uploads: Upload }` (el frontend lee `.uploads.id`)
+- `GET /api/v1/uploads/:id` — **público** (lo usan los `<img src>`) → binario con su `Content-Type`
+
+El contenido vive en R2 bajo la clave `uploads/<id>`; la fila en D1 guarda los
+metadatos (`user_id`, `status`, `mime_type`, `size`).
+
+### Inmuebles
+
+- `GET /api/v1/inmuebles/list` — **público puro**: siempre solo `status='public'`,
+  sin importar la sesión. Acepta los filtros del buscador como query params
+  (todos opcionales, validados con `inmuebleSearchSchema` de ts-shared):
+  `q` (texto libre en título/descripción/ubicación vía `json_extract`),
+  `tipo`, `contrato`, `estado`, `municipio`, `precio_min`, `precio_max`,
+  `area_min`, `area_max` (precio/área en centésimas) → `{ success, inmuebles: Inmueble[] }`
+- `GET /api/v1/inmuebles/list/all` — `Bearer` → todos los no borrados, para el dashboard
+- `GET /api/v1/inmuebles/:id` — auth opcional: autenticado ve cualquier no borrador; anónimo solo públicos
+- `POST /api/v1/inmuebles/new` — `Bearer` + `InmuebleInput` (validado con `inmuebleInputSchema`: unión discriminada por `tipo` casa/terreno/otro) → `{ success, id }`
+- `PUT /api/v1/inmuebles/:id` — ídem; solo el dueño o un admin
+
+`publicacion` se guarda como JSON (portada, titulo, descripcion, contacto,
+carrusel). Los campos con sufijo `00` son enteros en centésimas
+(`precio00`, `area00`, `metros_*00`) — el frontend divide entre 100 al mostrar.
+
+## Deploy real (Cloudflare)
+
+```bash
+npx wrangler d1 create home-af             # copia el database_id a wrangler.jsonc
+npx wrangler r2 bucket create home-af-uploads
+npx wrangler secret put JWT_SECRET
+npm run migrate:remote
+npm run seed:remote        # opcional
+npm run deploy
+```
+
+## Notas de diseño
+
+- **Listados separados por audiencia**: `GET /inmuebles/list` es público puro
+  (solo publicados, sin importar la sesión) y `GET /inmuebles/list/all` requiere
+  Bearer (todos los no borrados, para el dashboard). Así la página pública es
+  inmune a contaminación por construcción: aunque un usuario con sesión válida
+  visite el homepage, nunca verá drafts ni privados. El buscador público usa
+  `list` con filtros por query string; el dashboard usa `listAll`.
+- El buscador valida los filtros con el mismo `inmuebleSearchSchema` en
+  backend (query params) y frontend (validateSearch de TanStack Router), con
+  los rangos en centésimas (`precio00`/`area00`).
+- El seed y las migraciones son re-ejecutables (`INSERT OR IGNORE`, `IF NOT EXISTS`).

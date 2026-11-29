@@ -1,7 +1,7 @@
 import InmueblesTable from '@/components/inmueble-table';
 import { ApiEndpoints } from '@/lib/api'
-import { capitalizeString, formatMoney } from '@/lib/utils';
-import { type Inmueble } from '@packages/ts-shared/schemas';
+import { capitalizeString } from '@/lib/utils';
+import { type Inmueble } from '@shared/schemas';
 import { createFileRoute } from '@tanstack/react-router'
 import { useEffect, useMemo, useState } from 'react';
 
@@ -21,7 +21,8 @@ function RouteComponent() {
     setIsLoading(true);
 
     const fetchData = async () => {
-      const result = await ApiEndpoints.v1.inmuebles.list();
+      // listAll(): todos los no borrados (drafts y privados incluidos).
+      const result = await ApiEndpoints.v1.inmuebles.listAll();
       if (!result.isSuccess) {
         setError("Error loading the data.");
         setIsLoading(false);

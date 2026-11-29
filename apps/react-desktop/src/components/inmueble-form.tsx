@@ -1,5 +1,5 @@
 import { ApiEndpoints } from "@/lib/api";
-import { inmuebleInputSchema, validarInmueble, type InmuebleInput, type InmuebleFormState, type Upload } from "../../../packages/ts-shared/schemas";
+import { inmuebleInputSchema, validarInmueble, type InmuebleInput, type InmuebleFormState, type Upload } from "@shared/schemas";
 import { useEffect, useRef, useState } from "react";
 import { Modal } from "./modal";
 import { PlusSignIcon, UploadIcon, XIcon } from "./icons";

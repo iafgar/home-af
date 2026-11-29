@@ -1,0 +1,37 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "home-af-workers",
+  "main": "src/index.ts",
+  // Fijada al máximo soportado por el workerd de wrangler 4.104.0 (ver README:
+  // el workerd 1.20261127 se segfault-ea en idle en Linux con glibc reciente).
+  "compatibility_date": "2026-06-30",
+
+  // Secreto para firmar los JWT de acceso.
+  // En producción: `wrangler secret put JWT_SECRET` (esta var de desarrollo se ignora al deployar
+  // si existe el secret con el mismo nombre).
+  "vars": {
+    "JWT_SECRET": "dev-secret-cambiar-en-produccion"
+  },
+
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "home-af",
+      // Placeholder para desarrollo local (no se valida en modo local).
+      // Para deploy real: `wrangler d1 create home-af` y copia aquí el database_id.
+      "database_id": "00000000-0000-0000-0000-000000000000"
+    }
+  ],
+
+  "r2_buckets": [
+    {
+      "binding": "UPLOADS",
+      // Para deploy real: `wrangler r2 bucket create home-af-uploads`
+      "bucket_name": "home-af-uploads"
+    }
+  ],
+
+  "dev": {
+    "port": 3000
+  }
+}

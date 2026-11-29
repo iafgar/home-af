@@ -27,7 +27,8 @@
     /* */
     "paths": {
       "@/*": ["./src/*"],
-      "@packages/ts-shared/*": ["../packages/ts-shared/*"]
+      "@shared/*": ["../packages/ts-shared/*"],
+      "@packages/*": ["../packages/*"]
     }
   },
   "include": ["src", "../../main.tsx"]

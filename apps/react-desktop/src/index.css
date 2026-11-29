@@ -87,10 +87,12 @@
 }
 
 body {
-    display: grid;
-    grid-template-rows: auto 1fr auto;
-    /* Defines three rows: header (auto height), main content (takes all remaining space), footer (auto height) */
-    min-height: 100vh;
-    /* Ensures the body is at least the height of the viewport */
     margin: 0;
+}
+
+/* El layout real vive dentro de #root: header, contenido flexible y footer. */
+#root {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
 }

@@ -19,7 +19,9 @@ function RouteComponent() {
   return (
     <>
       <Header logo={logo} navItems={navItems} />
-      <Outlet />
+      <div className='flex flex-1 flex-col'>
+        <Outlet />
+      </div>
       <footer className='bg-background-dark text-text-inverse text-lg text-center align-center py-4 mt-4'>
         <span>Home Asesores Inmobiliarios &copy; {new Date().getFullYear()}</span>
       </footer>

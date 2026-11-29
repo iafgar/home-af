@@ -1,5 +1,5 @@
 import { ApiEndpoints } from '@/lib/api';
-import { type Upload } from '@packages/ts-shared/schemas';
+import { type Upload } from '@shared/schemas';
 import { createFileRoute } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { Modal } from '@/components/modal';
@@ -10,7 +10,6 @@ export const Route = createFileRoute('/dash/_authenticated/uploads')({
 
 function RouteComponent() {
   const [uploads, setUploads] = useState<Upload[]>([]);
-  const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [selectedUpload, setSelectedUpload] = useState<Upload | null>(null);
 
@@ -19,9 +18,7 @@ function RouteComponent() {
       setLoading(true);
       const data = await ApiEndpoints.v1.uploads.list();
       setLoading(false);
-      if (!data.isSuccess) {
-        setError(data.error.message);
-      } else {
+      if (data.isSuccess) {
         setUploads(data.value);
       }
     }

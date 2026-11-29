@@ -1,5 +1,3 @@
-import React from 'react';
-
 const LoadingSpinner = ({ size = 'md', color = 'blue-500', className = "" }) => {
     const sizeClasses = {
         sm: 'h-6 w-6 border-2',

@@ -1,4 +1,4 @@
-import { type Inmueble } from "../../../packages/ts-shared/schemas";
+import { type Inmueble } from "@shared/schemas";
 import { useState, useMemo } from "react";
 import { EditIcon } from "./icons";
 import { Link } from "@tanstack/react-router";

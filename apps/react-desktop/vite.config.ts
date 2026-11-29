@@ -15,12 +15,20 @@ export default defineConfig({
     tailwindcss(),
   ],
   resolve: {
+    // Evita dos copias de zod (la del app y la de ts-shared).
+    dedupe: ["zod"],
     alias: {
       "@": path.resolve(import.meta.dirname, "./src"),
+      "@shared": path.resolve(import.meta.dirname, "../packages/ts-shared"),
+      "@packages": path.resolve(import.meta.dirname, "../packages"),
       // "@server": path.resolve(import.meta.dirname, "../server"),
     },
   },
   server: {
+    // El código compartido vive fuera de la raíz de este app.
+    fs: {
+      allow: [path.resolve(import.meta.dirname, "..")],
+    },
     proxy: {
       "/api": {
         target: "http://localhost:3000",

@@ -1,0 +1,28 @@
+{
+  "name": "home-af-workers",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "check": "tsc --noEmit",
+    "migrate": "wrangler d1 migrations apply DB --local",
+    "migrate:remote": "wrangler d1 migrations apply DB --remote",
+    "seed": "wrangler d1 execute DB --local --file=./db/seed.sql",
+    "seed:remote": "wrangler d1 execute DB --remote --file=./db/seed.sql",
+    "smoke": "bash ./scripts/smoke.sh"
+  },
+  "dependencies": {
+    "hono": "^4.13.23"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20260623.1",
+    "typescript": "~5.9.3",
+    "wrangler": "4.104.0"
+  },
+  "allowScripts": {
+    "esbuild@0.28.1": true,
+    "workerd@1.20260623.1": true
+  }
+}

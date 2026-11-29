@@ -1,5 +1,5 @@
 import { failure, success, type Result } from "@/lib/result";
-import type { InmuebleInput } from "@packages/ts-shared/schemas";
+import type { InmuebleInput, InmuebleSearch } from "@shared/schemas";
 
 export const getClientAuthToken = () => {
     return localStorage.getItem("access_token");
@@ -150,9 +150,28 @@ export const ApiEndpoints = {
             },
         },
         inmuebles: {
-            list: async () => {
-                const data = await fetch("/api/v1/inmuebles/list", {
+            list: async (params?: InmuebleSearch) => {
+                // Público puro: NUNCA envía el token. La página pública no puede
+                // contaminarse con drafts/privados aunque haya sesión activa.
+                const qs = params == null
+                    ? ""
+                    : new URLSearchParams(
+                        Object.entries(params)
+                            .filter(([, v]) => v != null && v !== "")
+                            .map(([k, v]) => [k, String(v)]),
+                    ).toString();
+
+                const data = await fetch(`/api/v1/inmuebles/list${qs.length > 0 ? `?${qs}` : ""}`, {
                     method: "GET",
+                }).then(r => r.json());
+                if (!data.success) return failure(new Error("Error en el servidor."));
+                return success(data.inmuebles);
+            },
+            listAll: async () => {
+                // Dashboard: todos los no borrados (incluye drafts y privados).
+                const data = await fetch("/api/v1/inmuebles/list/all", {
+                    method: "GET",
+                    headers: { "Authorization": `Bearer ${getClientAuthToken()}` },
                 }).then(r => r.json());
                 if (!data.success) return failure(new Error("Error en el servidor."));
                 return success(data.inmuebles);

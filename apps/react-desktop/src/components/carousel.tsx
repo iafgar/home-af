@@ -99,7 +99,6 @@ export function Carousel({ slides = [], autoplayMs = 4500 }: { slides?: SlideTyp
                         <Slide
                             slide={slides[prev]}
                             className={direction === "right" ? "exit-left" : "exit-right"}
-                            showCaption={false}
                         />
                     )}
 
@@ -107,7 +106,6 @@ export function Carousel({ slides = [], autoplayMs = 4500 }: { slides?: SlideTyp
                     <Slide
                         slide={slides[current]}
                         className={animating ? (direction === "right" ? "enter-right" : "enter-left") : ""}
-                        showCaption
                         key={current}
                     />
 
@@ -165,7 +163,7 @@ export function Carousel({ slides = [], autoplayMs = 4500 }: { slides?: SlideTyp
 }
 
 /* ─── Slide helper ───────────────────────────────────────────────── */
-function Slide({ slide, className = "", showCaption }: { slide: SlideType, className: string, showCaption: boolean }) {
+function Slide({ slide, className = "" }: { slide: SlideType, className: string }) {
     return (
         <div className={`absolute inset-0 ${className}`}>
             <img

@@ -145,6 +145,34 @@ export const inmuebleInputSchema = z.discriminatedUnion("tipo", [
 
 export type InmuebleInput = z.infer<typeof inmuebleInputSchema>;
 
+//
+// BÚSQUEDA DE INMUEBLES (buscador público)
+//
+// Todos los campos opcionales. precio_*/area_* en centésimas (enteros),
+// igual que precio00/area00. Sirve tanto para validar los query params en el
+// backend como para tipar/parsear el formulario del buscador en el frontend.
+//
+
+export const inmuebleSearchSchema = z.object({
+    q: z.string().trim().min(1).optional(),
+    tipo: z.enum(["casa", "terreno", "otro"]).optional(),
+    contrato: z.enum(["venta", "renta"]).optional(),
+    estado: z.string().trim().min(1).optional(),
+    municipio: z.string().trim().min(1).optional(),
+    precio_min: z.coerce.number().int().min(0).optional(),
+    precio_max: z.coerce.number().int().min(0).optional(),
+    area_min: z.coerce.number().int().min(0).optional(),
+    area_max: z.coerce.number().int().min(0).optional(),
+}).refine(
+    (s) => s.precio_min == null || s.precio_max == null || s.precio_min <= s.precio_max,
+    { message: "precio_min no puede ser mayor que precio_max." },
+).refine(
+    (s) => s.area_min == null || s.area_max == null || s.area_min <= s.area_max,
+    { message: "area_min no puede ser mayor que area_max." },
+);
+
+export type InmuebleSearch = z.infer<typeof inmuebleSearchSchema>;
+
 // Tipado plano para estado interno del form
 export type InmuebleFormState = Omit<z.infer<typeof inmuebleSchema>, "id" | "user_id">;
 

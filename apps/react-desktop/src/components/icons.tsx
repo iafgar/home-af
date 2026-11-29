@@ -54,6 +54,7 @@ export function PlusSignIcon({ size = "24", color = "currentColor", className, o
             strokeLinecap="round"
             strokeLinejoin="round"
             className={className}
+            onClick={onClick}
         >
             <line x1="12" y1="5" x2="12" y2="19" />
             <line x1="5" y1="12" x2="19" y2="12" />
@@ -74,6 +75,7 @@ export const XIcon = ({ size = "24", color = "currentColor", className, onClick 
             strokeLinecap="round"
             strokeLinejoin="round"
             className={className}
+            onClick={onClick}
         //   {...rest} // Allows passing other attributes like className
         >
             {/* The specific path for an 'x' icon */}
