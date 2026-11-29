@@ -1,11 +1,28 @@
-import { Link } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { useState, type ReactNode } from "react";
+import { ApiEndpoints } from "@/lib/api";
 
 const Header = () => {
+  const navigate = useNavigate();
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  const handleLogout = async () => {
+    setLoggingOut(true);
+    await ApiEndpoints.v1.users.logout();
+    navigate({ to: "/dash/login" });
+  };
+
   return (
-    <header className="h-14 bg-background-light border-b border-border-light flex items-center justify-between px-6">
-      <h1 className="text-sm font-medium text-text">Dashboard</h1>
-      <div className="w-8 h-8 rounded-full bg-gray-200"></div>
+    <header className="h-14 shrink-0 bg-white border-b border-gray-200 flex items-center justify-between px-6">
+      <h1 className="text-sm font-medium text-gray-800">Dashboard</h1>
+      <button
+        type="button"
+        onClick={handleLogout}
+        disabled={loggingOut}
+        className="text-sm font-medium text-red-600 underline underline-offset-2 transition hover:text-red-700 disabled:opacity-50"
+      >
+        {loggingOut ? "Cerrando sesión…" : "Cerrar sesión"}
+      </button>
     </header>
   );
 }
@@ -17,8 +34,8 @@ interface SidebarLink {
 
 export const Sidebar = ({ links }: { links: SidebarLink[] }) => {
   return (
-    <aside className="w-56 bg-background-light border-r border-border-light flex flex-col">
-      <div className="p-4 font-semibold text-lg border-b border-border-light">
+    <aside className="w-56 shrink-0 bg-background-dark text-text-inverse border-r border-space-indigo-700 flex flex-col">
+      <div className="p-4 font-semibold text-lg border-b border-space-indigo-700">
         Home Asesores Inmobiliarios
       </div>
       <nav className="flex-1 p-3 space-y-1">
@@ -26,8 +43,8 @@ export const Sidebar = ({ links }: { links: SidebarLink[] }) => {
           <Link
             key={label}
             to={to}
-            className="block px-3 py-2 rounded-md text-sm text-text hover:bg-background-hover hover:text-text-inverse transition-colors"
-            activeProps={{ className: "block px-3 py-2 rounded-md text-sm bg-background-dark text-text-inverse font-medium" }}
+            className="block px-3 py-2 rounded-md text-sm text-space-indigo-100 hover:bg-space-indigo-700 hover:text-white transition-colors"
+            activeProps={{ className: "block px-3 py-2 rounded-md text-sm bg-space-indigo-600 text-white font-medium" }}
           >
             {label}
           </Link>
@@ -41,7 +58,7 @@ export const Dashboard = ({ links, children }: { links: SidebarLink[], children?
 
   return (
     <>
-      <div className="flex h-screen bg-background-dark">
+      <div className="flex h-screen bg-gray-100">
         <Sidebar links={links} />
         <div className="flex-1 flex flex-col overflow-x-auto overflow-y-hidden">
           <Header />

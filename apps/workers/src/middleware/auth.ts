@@ -45,3 +45,13 @@ export async function optionalAuth(c: Context<AppEnv>, next: Next) {
     }
     await next();
 }
+
+// Requiere además rol admin. Debe usarse siempre después de requireAuth.
+// Responde 403: el frontend oculta el panel, pero el servidor es la
+// verdadera barrera de seguridad.
+export async function requireAdmin(c: Context<AppEnv>, next: Next) {
+    if (c.get("user")?.role !== "admin") {
+        return c.json({ success: false, message: "Se requiere rol de administrador." }, 403);
+    }
+    await next();
+}

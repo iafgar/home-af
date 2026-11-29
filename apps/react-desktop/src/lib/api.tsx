@@ -1,5 +1,5 @@
 import { failure, success, type Result } from "@/lib/result";
-import type { InmuebleInput, InmuebleSearch } from "@shared/schemas";
+import type { InmuebleInput, InmuebleSearch, UserProfile, UserRole, UserSessionInfo } from "@shared/schemas";
 
 export const getClientAuthToken = () => {
     return localStorage.getItem("access_token");
@@ -72,7 +72,7 @@ export const ApiEndpoints = {
                         accessToken: data.access_token,
                         refreshToken: data.refresh_token,
                     });
-                } catch (e) {
+                } catch {
                     return failure(new Error("Error en el servidor."))
                 }
 
@@ -95,7 +95,7 @@ export const ApiEndpoints = {
 
                     saveClientTokens(data.access_token, data.refresh_token);
                     return success(null);
-                } catch (e) {
+                } catch {
                     return failure(new Error("Error en el servidor."));
                 }
             },
@@ -106,20 +106,116 @@ export const ApiEndpoints = {
                 }
                 return success(null);
             },
+            me: async (): Promise<Result<UserProfile, Error>> => {
+                const res = await authFetch("/api/v1/users/me", { method: "GET" });
+                const data = await res.json();
+                if (!data.success) {
+                    return failure(new Error(data.message ?? "Error en el servidor."));
+                }
+                return success(data.user);
+            },
+            changeEmail: async (email: string, current_password: string): Promise<Result<null, Error>> => {
+                const res = await authFetch("/api/v1/users/me/email", {
+                    method: "PUT",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ email, current_password }),
+                });
+                const data = await res.json();
+                if (!data.success) {
+                    return failure(new Error(data.message ?? "Error en el servidor."));
+                }
+                return success(null);
+            },
+            changePassword: async (current_password: string, new_password: string): Promise<Result<null, Error>> => {
+                const res = await authFetch("/api/v1/users/me/password", {
+                    method: "PUT",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        current_password,
+                        new_password,
+                        refresh_token: getClientRefreshToken(),
+                    }),
+                });
+                const data = await res.json();
+                if (!data.success) {
+                    return failure(new Error(data.message ?? "Error en el servidor."));
+                }
+                return success(null);
+            },
+            sessions: async (): Promise<Result<UserSessionInfo[], Error>> => {
+                const res = await authFetch("/api/v1/users/me/sessions", {
+                    method: "GET",
+                    headers: { "X-Refresh-Token": getClientRefreshToken() ?? "" },
+                });
+                const data = await res.json();
+                if (!data.success) {
+                    return failure(new Error(data.message ?? "Error en el servidor."));
+                }
+                return success(data.sessions);
+            },
+            revokeSession: async (id: number | bigint): Promise<Result<null, Error>> => {
+                const res = await authFetch(`/api/v1/users/me/sessions/${id}`, { method: "DELETE" });
+                const data = await res.json();
+                if (!data.success) {
+                    return failure(new Error(data.message ?? "Error en el servidor."));
+                }
+                return success(null);
+            },
+            logoutAll: async (): Promise<Result<null, Error>> => {
+                const res = await authFetch("/api/v1/users/logout-all", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ refresh_token: getClientRefreshToken() }),
+                });
+                const data = await res.json();
+                if (!data.success) {
+                    return failure(new Error(data.message ?? "Error en el servidor."));
+                }
+                return success(null);
+            },
             logout: async (): Promise<Result<null, Error>> => {
                 const refresh_token = getClientRefreshToken();
-                const data = await fetch("/api/v1/users/logout", {
-                    method: "POST",
-                    headers: {
-                        "Content-Type": "application/json",
-                        "Authorization": `Bearer ${getClientAuthToken()}`,
-                    },
-                    body: JSON.stringify({ refresh_token }),
-                }).then(r => r.json());
-                if (!data.success) {
-                    return failure(new Error("some error."))
+                try {
+                    const data = await fetch("/api/v1/users/logout", {
+                        method: "POST",
+                        headers: {
+                            "Content-Type": "application/json",
+                            "Authorization": `Bearer ${getClientAuthToken()}`,
+                        },
+                        body: JSON.stringify({ refresh_token }),
+                    }).then(r => r.json());
+                    if (!data.success) {
+                        return failure(new Error("No se pudo cerrar la sesión."))
+                    }
+                    return success(null);
+                } catch {
+                    return failure(new Error("Error en el servidor."));
+                } finally {
+                    // El cierre de sesión local siempre procede, aunque el
+                    // servidor no responda.
+                    removeClientAuthToken();
                 }
-                removeClientAuthToken();
+            },
+        },
+        admin: {
+            users: async (): Promise<Result<UserProfile[], Error>> => {
+                const res = await authFetch("/api/v1/admin/users", { method: "GET" });
+                const data = await res.json();
+                if (!data.success) {
+                    return failure(new Error(data.message ?? "Error en el servidor."));
+                }
+                return success(data.users);
+            },
+            setRole: async (id: number | bigint, role: UserRole): Promise<Result<null, Error>> => {
+                const res = await authFetch(`/api/v1/admin/users/${id}/role`, {
+                    method: "PUT",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ role }),
+                });
+                const data = await res.json();
+                if (!data.success) {
+                    return failure(new Error(data.message ?? "Error en el servidor."));
+                }
                 return success(null);
             },
         },

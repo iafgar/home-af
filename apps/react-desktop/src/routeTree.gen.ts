@@ -16,6 +16,7 @@ import { Route as HiddenIndexRouteImport } from './routes/_hidden/index'
 import { Route as DashLoginRouteImport } from './routes/dash/login'
 import { Route as DashAuthenticatedRouteImport } from './routes/dash/_authenticated'
 import { Route as HiddenBuscadorRouteImport } from './routes/_hidden/buscador'
+import { Route as DashAuthenticatedUsersRouteImport } from './routes/dash/_authenticated/users'
 import { Route as DashAuthenticatedUploadsRouteImport } from './routes/dash/_authenticated/uploads'
 import { Route as DashAuthenticatedAccountRouteImport } from './routes/dash/_authenticated/account'
 import { Route as HiddenInmueblesIdRouteImport } from './routes/_hidden/inmuebles.$id'
@@ -55,6 +56,11 @@ const HiddenBuscadorRoute = HiddenBuscadorRouteImport.update({
   id: '/buscador',
   path: '/buscador',
   getParentRoute: () => HiddenRoute,
+} as any)
+const DashAuthenticatedUsersRoute = DashAuthenticatedUsersRouteImport.update({
+  id: '/users',
+  path: '/users',
+  getParentRoute: () => DashAuthenticatedRoute,
 } as any)
 const DashAuthenticatedUploadsRoute =
   DashAuthenticatedUploadsRouteImport.update({
@@ -101,6 +107,7 @@ export interface FileRoutesByFullPath {
   '/inmuebles/$id': typeof HiddenInmueblesIdRoute
   '/dash/account': typeof DashAuthenticatedAccountRoute
   '/dash/uploads': typeof DashAuthenticatedUploadsRoute
+  '/dash/users': typeof DashAuthenticatedUsersRoute
   '/dash/inmuebles/lista': typeof DashAuthenticatedInmueblesListaRoute
   '/dash/inmuebles/nuevo': typeof DashAuthenticatedInmueblesNuevoRoute
   '/dash/inmuebles/editar/{-$id}': typeof DashAuthenticatedInmueblesEditarChar123IdChar125Route
@@ -113,6 +120,7 @@ export interface FileRoutesByTo {
   '/inmuebles/$id': typeof HiddenInmueblesIdRoute
   '/dash/account': typeof DashAuthenticatedAccountRoute
   '/dash/uploads': typeof DashAuthenticatedUploadsRoute
+  '/dash/users': typeof DashAuthenticatedUsersRoute
   '/dash/inmuebles/lista': typeof DashAuthenticatedInmueblesListaRoute
   '/dash/inmuebles/nuevo': typeof DashAuthenticatedInmueblesNuevoRoute
   '/dash/inmuebles/editar/{-$id}': typeof DashAuthenticatedInmueblesEditarChar123IdChar125Route
@@ -129,6 +137,7 @@ export interface FileRoutesById {
   '/_hidden/inmuebles/$id': typeof HiddenInmueblesIdRoute
   '/dash/_authenticated/account': typeof DashAuthenticatedAccountRoute
   '/dash/_authenticated/uploads': typeof DashAuthenticatedUploadsRoute
+  '/dash/_authenticated/users': typeof DashAuthenticatedUsersRoute
   '/dash/_authenticated/inmuebles/lista': typeof DashAuthenticatedInmueblesListaRoute
   '/dash/_authenticated/inmuebles/nuevo': typeof DashAuthenticatedInmueblesNuevoRoute
   '/dash/_authenticated/inmuebles/editar/{-$id}': typeof DashAuthenticatedInmueblesEditarChar123IdChar125Route
@@ -144,6 +153,7 @@ export interface FileRouteTypes {
     | '/inmuebles/$id'
     | '/dash/account'
     | '/dash/uploads'
+    | '/dash/users'
     | '/dash/inmuebles/lista'
     | '/dash/inmuebles/nuevo'
     | '/dash/inmuebles/editar/{-$id}'
@@ -156,6 +166,7 @@ export interface FileRouteTypes {
     | '/inmuebles/$id'
     | '/dash/account'
     | '/dash/uploads'
+    | '/dash/users'
     | '/dash/inmuebles/lista'
     | '/dash/inmuebles/nuevo'
     | '/dash/inmuebles/editar/{-$id}'
@@ -171,6 +182,7 @@ export interface FileRouteTypes {
     | '/_hidden/inmuebles/$id'
     | '/dash/_authenticated/account'
     | '/dash/_authenticated/uploads'
+    | '/dash/_authenticated/users'
     | '/dash/_authenticated/inmuebles/lista'
     | '/dash/_authenticated/inmuebles/nuevo'
     | '/dash/_authenticated/inmuebles/editar/{-$id}'
@@ -231,6 +243,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/buscador'
       preLoaderRoute: typeof HiddenBuscadorRouteImport
       parentRoute: typeof HiddenRoute
+    }
+    '/dash/_authenticated/users': {
+      id: '/dash/_authenticated/users'
+      path: '/users'
+      fullPath: '/dash/users'
+      preLoaderRoute: typeof DashAuthenticatedUsersRouteImport
+      parentRoute: typeof DashAuthenticatedRoute
     }
     '/dash/_authenticated/uploads': {
       id: '/dash/_authenticated/uploads'
@@ -295,6 +314,7 @@ const HiddenRouteWithChildren =
 interface DashAuthenticatedRouteChildren {
   DashAuthenticatedAccountRoute: typeof DashAuthenticatedAccountRoute
   DashAuthenticatedUploadsRoute: typeof DashAuthenticatedUploadsRoute
+  DashAuthenticatedUsersRoute: typeof DashAuthenticatedUsersRoute
   DashAuthenticatedInmueblesListaRoute: typeof DashAuthenticatedInmueblesListaRoute
   DashAuthenticatedInmueblesNuevoRoute: typeof DashAuthenticatedInmueblesNuevoRoute
   DashAuthenticatedInmueblesEditarChar123IdChar125Route: typeof DashAuthenticatedInmueblesEditarChar123IdChar125Route
@@ -303,6 +323,7 @@ interface DashAuthenticatedRouteChildren {
 const DashAuthenticatedRouteChildren: DashAuthenticatedRouteChildren = {
   DashAuthenticatedAccountRoute: DashAuthenticatedAccountRoute,
   DashAuthenticatedUploadsRoute: DashAuthenticatedUploadsRoute,
+  DashAuthenticatedUsersRoute: DashAuthenticatedUsersRoute,
   DashAuthenticatedInmueblesListaRoute: DashAuthenticatedInmueblesListaRoute,
   DashAuthenticatedInmueblesNuevoRoute: DashAuthenticatedInmueblesNuevoRoute,
   DashAuthenticatedInmueblesEditarChar123IdChar125Route:

@@ -1,5 +1,10 @@
 import { Hono } from "hono";
-import { userRegistrationSchema, userLoginSchema } from "../shared";
+import {
+    userRegistrationSchema,
+    userLoginSchema,
+    userChangeEmailSchema,
+    userChangePasswordSchema,
+} from "../shared";
 import { mapIssues } from "../validation";
 import {
     generateRefreshToken,
@@ -154,6 +159,175 @@ users.post("/logout", requireAuth, async (c) => {
             "UPDATE user_sessions SET status = 'invalid' WHERE token = ? AND user_id = ?",
         )
             .bind(refresh_token, user?.sub)
+            .run();
+    }
+    return c.json({ success: true });
+});
+
+// GET /api/v1/users/me  (Bearer)
+// Perfil del usuario autenticado. El frontend lo usa para conocer el rol
+// (p.ej. mostrar u ocultar el panel de usuarios) y para la página de cuenta.
+users.get("/me", requireAuth, async (c) => {
+    const user = c.get("user");
+    const row = await c.env.DB.prepare(
+        "SELECT id, role, username, email, created_at FROM users WHERE id = ?",
+    )
+        .bind(user?.sub)
+        .first();
+    if (row == null) {
+        return c.json({ success: false, message: "Usuario no encontrado." }, 404);
+    }
+    return c.json({ success: true, user: row });
+});
+
+// PUT /api/v1/users/me/email  (Bearer + { email, current_password })
+// Pide la contraseña actual y valida que el email no esté en uso.
+users.put("/me/email", requireAuth, async (c) => {
+    const user = c.get("user");
+    const body = await c.req.json().catch(() => null);
+    const parsed = userChangeEmailSchema.safeParse(body);
+    if (!parsed.success) {
+        return c.json(
+            { success: false, message: "Datos inválidos.", errors: mapIssues(parsed.error) },
+            400,
+        );
+    }
+    const { email, current_password } = parsed.data;
+
+    const row = await c.env.DB.prepare("SELECT password_hash FROM users WHERE id = ?")
+        .bind(user?.sub)
+        .first<{ password_hash: string }>();
+    if (row == null) {
+        return c.json({ success: false, message: "Usuario no encontrado." }, 404);
+    }
+    if (!(await verifyPassword(current_password, row.password_hash))) {
+        return c.json({ success: false, message: "La contraseña actual es incorrecta." }, 401);
+    }
+
+    const existing = await c.env.DB.prepare(
+        "SELECT id FROM users WHERE email = ? AND id <> ?",
+    )
+        .bind(email, user?.sub)
+        .first();
+    if (existing != null) {
+        return c.json({ success: false, message: "El email ya está en uso." }, 409);
+    }
+
+    await c.env.DB.prepare("UPDATE users SET email = ? WHERE id = ?")
+        .bind(email, user?.sub)
+        .run();
+
+    return c.json({ success: true });
+});
+
+// PUT /api/v1/users/me/password  (Bearer + { current_password, new_password, refresh_token? })
+// Verifica la contraseña actual e invalida las demás sesiones (la sesión
+// actual se identifica por su refresh_token y se conserva).
+users.put("/me/password", requireAuth, async (c) => {
+    const user = c.get("user");
+    const body = await c.req.json().catch(() => null);
+    const parsed = userChangePasswordSchema.safeParse(body);
+    if (!parsed.success) {
+        return c.json(
+            { success: false, message: "Datos inválidos.", errors: mapIssues(parsed.error) },
+            400,
+        );
+    }
+    const { current_password, new_password } = parsed.data;
+
+    const row = await c.env.DB.prepare("SELECT password_hash FROM users WHERE id = ?")
+        .bind(user?.sub)
+        .first<{ password_hash: string }>();
+    if (row == null) {
+        return c.json({ success: false, message: "Usuario no encontrado." }, 404);
+    }
+    if (!(await verifyPassword(current_password, row.password_hash))) {
+        return c.json({ success: false, message: "La contraseña actual es incorrecta." }, 401);
+    }
+
+    const password_hash = await hashPassword(new_password);
+    await c.env.DB.prepare("UPDATE users SET password_hash = ? WHERE id = ?")
+        .bind(password_hash, user?.sub)
+        .run();
+
+    // Cierra las demás sesiones para que un cambio de contraseña expulse a
+    // cualquier otra sesión abierta.
+    const refresh_token = (body as { refresh_token?: unknown } | null)?.refresh_token;
+    if (typeof refresh_token === "string" && refresh_token.length > 0) {
+        await c.env.DB.prepare(
+            "UPDATE user_sessions SET status = 'invalid' WHERE user_id = ? AND token <> ? AND status = 'valid'",
+        )
+            .bind(user?.sub, refresh_token)
+            .run();
+    } else {
+        await c.env.DB.prepare(
+            "UPDATE user_sessions SET status = 'invalid' WHERE user_id = ? AND status = 'valid'",
+        )
+            .bind(user?.sub)
+            .run();
+    }
+
+    return c.json({ success: true });
+});
+
+// GET /api/v1/users/me/sessions  (Bearer + header X-Refresh-Token)
+// Lista las sesiones válidas del usuario. El refresh token actual llega por
+// header para marcar cuál es la sesión en uso; los tokens nunca se devuelven.
+users.get("/me/sessions", requireAuth, async (c) => {
+    const user = c.get("user");
+    const currentToken = c.req.header("X-Refresh-Token") ?? "";
+    const rows = await c.env.DB.prepare(
+        `SELECT id, token, created_at, expires_at
+         FROM user_sessions
+         WHERE user_id = ? AND status = 'valid' AND expires_at > ?
+         ORDER BY created_at DESC`,
+    )
+        .bind(user?.sub, Date.now())
+        .all<{ id: number; token: string; created_at: number; expires_at: number }>();
+
+    const sessions = rows.results.map(({ id, token, created_at, expires_at }) => ({
+        id,
+        created_at,
+        expires_at,
+        current: token === currentToken,
+    }));
+
+    return c.json({ success: true, sessions });
+});
+
+// DELETE /api/v1/users/me/sessions/:id  (Bearer)
+// Cierra una sesión puntual (solo si pertenece al usuario autenticado).
+users.delete("/me/sessions/:id", requireAuth, async (c) => {
+    const user = c.get("user");
+    const id = Number(c.req.param("id"));
+    if (!Number.isInteger(id)) {
+        return c.json({ success: false, message: "Sesión inválida." }, 400);
+    }
+    await c.env.DB.prepare(
+        "UPDATE user_sessions SET status = 'invalid' WHERE id = ? AND user_id = ?",
+    )
+        .bind(id, user?.sub)
+        .run();
+    return c.json({ success: true });
+});
+
+// POST /api/v1/users/logout-all  (Bearer + { refresh_token? })
+// Cierra todas las sesiones excepto la actual.
+users.post("/logout-all", requireAuth, async (c) => {
+    const user = c.get("user");
+    const body = await c.req.json().catch(() => null);
+    const refresh_token = (body as { refresh_token?: unknown } | null)?.refresh_token;
+    if (typeof refresh_token === "string" && refresh_token.length > 0) {
+        await c.env.DB.prepare(
+            "UPDATE user_sessions SET status = 'invalid' WHERE user_id = ? AND token <> ? AND status = 'valid'",
+        )
+            .bind(user?.sub, refresh_token)
+            .run();
+    } else {
+        await c.env.DB.prepare(
+            "UPDATE user_sessions SET status = 'invalid' WHERE user_id = ? AND status = 'valid'",
+        )
+            .bind(user?.sub)
             .run();
     }
     return c.json({ success: true });

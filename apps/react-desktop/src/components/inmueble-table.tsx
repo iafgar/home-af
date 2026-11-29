@@ -86,14 +86,14 @@ export default function InmueblesTable({ inmuebles = [] }: { inmuebles?: Inmuebl
             {/* Header */}
             <div className="mb-5">
                 <h1
-                    className="text-2xl font-bold tracking-tight text-text-inverse mb-1"
+                    className="text-2xl font-bold tracking-tight text-text mb-1"
                     style={{ fontFamily: "'DM Serif Display', Georgia, serif" }}
                 >
                     Inmuebles
                 </h1>
                 <p className="text-sm text-text-muted mt-0.5">
                     {inmuebles.length} propiedades · Ordenado por{" "}
-                    <span className="font-medium text-text-inverse">
+                    <span className="font-bold text-text">
                         {COLUMNS.find((c) => c.key === sortKey)?.label}
                     </span>{" "}
                     {sortDir === "asc" ? "↑" : "↓"}

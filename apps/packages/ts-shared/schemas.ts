@@ -27,6 +27,43 @@ export const userSessionSchema = z.object({
 export type UserSession = z.infer<typeof userSessionSchema>;
 
 //
+// GESTIÓN DE CUENTA
+//
+
+// Perfil del usuario autenticado (sin password_hash).
+export const userProfileSchema = userSchema
+    .pick({ id: true, role: true, username: true, email: true })
+    .extend({ created_at: z.number() });
+export type UserProfile = z.infer<typeof userProfileSchema>;
+
+export const userChangeEmailSchema = z.object({
+    email: z.string().email(),
+    current_password: z.string().min(1),
+});
+export type UserChangeEmail = z.infer<typeof userChangeEmailSchema>;
+
+export const userChangePasswordSchema = z.object({
+    current_password: z.string().min(1),
+    new_password: z.string().min(8),
+});
+export type UserChangePassword = z.infer<typeof userChangePasswordSchema>;
+
+// Sesión activa tal como la ve el dueño de la cuenta (nunca incluye el token).
+export const userSessionInfoSchema = z.object({
+    id: z.union([z.number(), z.bigint()]),
+    created_at: z.number(),
+    expires_at: z.number(),
+    current: z.boolean(),
+});
+export type UserSessionInfo = z.infer<typeof userSessionInfoSchema>;
+
+export const userRoleSchema = z.enum(["user", "admin"]);
+export type UserRole = z.infer<typeof userRoleSchema>;
+
+export const userRoleUpdateSchema = z.object({ role: userRoleSchema });
+export type UserRoleUpdate = z.infer<typeof userRoleUpdateSchema>;
+
+//
 // UPLOADS
 //
 

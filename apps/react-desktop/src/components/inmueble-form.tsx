@@ -511,7 +511,7 @@ export function InmuebleForm({
                                             <Field label="Núm. baños">
                                                 <input type="number" step={1} min={0} placeholder="0" value={form.num_banos || ""} onChange={set("num_banos", validationInteger)} className={inputCls} />
                                             </Field>
-                                            <Field label="Núm. baños">
+                                            <Field label="Núm. cocheras">
                                                 <input type="number" step={1} min={0} placeholder="0" value={form.num_cocheras || ""} onChange={set("num_cocheras", validationInteger)} className={inputCls} />
                                             </Field>
                                             <Field label="Núm. piscinas">

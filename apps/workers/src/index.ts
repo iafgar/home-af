@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import users from "./routes/users";
+import admin from "./routes/admin";
 import uploads from "./routes/uploads";
 import inmuebles from "./routes/inmuebles";
 import type { AppEnv } from "./middleware/auth";
@@ -7,6 +8,7 @@ import type { AppEnv } from "./middleware/auth";
 const app = new Hono<AppEnv>();
 
 app.route("/api/v1/users", users);
+app.route("/api/v1/admin", admin);
 app.route("/api/v1/uploads", uploads);
 app.route("/api/v1/inmuebles", inmuebles);
 
