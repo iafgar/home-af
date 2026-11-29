@@ -1,0 +1,96 @@
+@import "tailwindcss";
+
+@theme {
+
+    /* Asignación semántica */
+    --color-primary: var(--color-mint-leaf-50);
+    --color-secondary: var(--color-mint-cream-500);
+    --color-accent: var(--color-vintage-berry-500);
+
+    /* FONDOS */
+    --color-background: var(--color-space-indigo-50);
+    --color-background-light: var(--color-space-indigo-50);
+    --color-background-dark: var(--color-space-indigo-800);
+    --color-background-hover: var(--color-space-indigo-300);
+
+    /* TEXTO */
+    --color-text: --color-stone-800;
+    --color-text-muted: var(--color-stone-400);
+    --color-text-inverse: #ffffff;
+    --color-text-secondary: var(--color-space-indigo-700);
+    --color-text-tertiary: var(--color-stone-400);
+
+    /* BORDES */
+    --color-border-light: var(--color-stone-100);
+
+    --color-space-indigo-50: #ebeff9;
+    --color-space-indigo-100: #d8e0f3;
+    --color-space-indigo-200: #b1c0e7;
+    --color-space-indigo-300: #8aa1db;
+    --color-space-indigo-400: #6382cf;
+    --color-space-indigo-500: #3c62c3;
+    --color-space-indigo-600: #304f9c;
+    --color-space-indigo-700: #243b75;
+    --color-space-indigo-800: #152244;
+    --color-space-indigo-900: #0c1427;
+    --color-space-indigo-950: #080e1b;
+
+    --color-mint-cream-50: #e9fbe9;
+    --color-mint-cream-100: #d3f8d3;
+    --color-mint-cream-200: #a8f0a8;
+    --color-mint-cream-300: #7ce97c;
+    --color-mint-cream-400: #51e151;
+    --color-mint-cream-500: #25da25;
+    --color-mint-cream-600: #1eae1e;
+    --color-mint-cream-700: #168316;
+    --color-mint-cream-800: #0f570f;
+    --color-mint-cream-900: #072c07;
+    --color-mint-cream-950: #051f05;
+
+    --color-vintage-berry-50: #fbe9f2;
+    --color-vintage-berry-100: #f8d3e4;
+    --color-vintage-berry-200: #f1a7ca;
+    --color-vintage-berry-300: #ea7baf;
+    --color-vintage-berry-400: #e25094;
+    --color-vintage-berry-500: #db2479;
+    --color-vintage-berry-600: #af1d61;
+    --color-vintage-berry-700: #841549;
+    --color-vintage-berry-800: #580e31;
+    --color-vintage-berry-900: #2c0718;
+    --color-vintage-berry-950: #1f0511;
+
+    --color-autumn-leaf-50: #fdefe8;
+    --color-autumn-leaf-100: #fbdfd0;
+    --color-autumn-leaf-200: #f6bfa2;
+    --color-autumn-leaf-300: #f29f73;
+    --color-autumn-leaf-400: #ee8044;
+    --color-autumn-leaf-500: #e96016;
+    --color-autumn-leaf-600: #bb4d11;
+    --color-autumn-leaf-700: #8c390d;
+    --color-autumn-leaf-800: #5d2609;
+    --color-autumn-leaf-900: #2f1304;
+    --color-autumn-leaf-950: #210d03;
+
+    --color-mint-leaf-50: #ecf8f3;
+    --color-mint-leaf-100: #daf1e6;
+    --color-mint-leaf-200: #b4e4ce;
+    --color-mint-leaf-300: #8fd6b5;
+    --color-mint-leaf-400: #69c99c;
+    --color-mint-leaf-500: #44bb83;
+    --color-mint-leaf-600: #369669;
+    --color-mint-leaf-700: #29704f;
+    --color-mint-leaf-800: #1b4b35;
+    --color-mint-leaf-900: #0e251a;
+    --color-mint-leaf-950: #091a12;
+
+
+}
+
+body {
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    /* Defines three rows: header (auto height), main content (takes all remaining space), footer (auto height) */
+    min-height: 100vh;
+    /* Ensures the body is at least the height of the viewport */
+    margin: 0;
+}

@@ -1,0 +1,196 @@
+import { z } from "zod";
+
+//
+// USER SCHEMAS AND TYPES
+//
+
+export const userSchema = z.object({
+    id: z.union([z.number(), z.bigint()]),
+    role: z.string(),
+    username: z.string(),
+    email: z.string().email(),
+    password: z.string(),
+});
+export const userRegistrationSchema = userSchema.pick({ username: true, email: true, password: true });
+export const userLoginSchema = userSchema.pick({ username: true, password: true });
+
+export type User = z.infer<typeof userSchema>;
+export type UserRegistration = z.infer<typeof userRegistrationSchema>;
+export type UserLogin = z.infer<typeof userLoginSchema>;
+
+export const userSessionSchema = z.object({
+    id: z.union([z.number(), z.bigint()]),
+    user_id: z.union([z.number(), z.bigint()]),
+    token: z.string(),
+    status: z.enum(["valid", "invalid"]),
+});
+export type UserSession = z.infer<typeof userSessionSchema>;
+
+//
+// UPLOADS
+//
+
+export const uploadSchema = z.object({
+    id: z.union([z.number(), z.bigint()]),
+    user_id: z.union([z.number(), z.bigint()]),
+    status: z.enum(["public", "private", "to_delete"]),
+    mime_type: z.string(),
+    size: z.number(),
+});
+export type Upload = z.infer<typeof uploadSchema>;
+
+//
+// INMUEBLE SCHEMAS AND TYPES
+//
+
+const publicacionSchema = z.object({
+    portada: z.union([z.number(), z.bigint()]),
+    titulo: z.string(),
+    descripcion: z.string(),
+    contacto: z.object({
+        nombre: z.string(),
+        email: z.string().email().optional(),
+        telefono: z.string().optional(),
+    }).refine(
+        (c) => c.email || c.telefono,
+        { message: "Proporciona al menos un email o teléfono de contacto." }
+    ),
+    carrusel: z.array(z.object({
+        imagen_id: z.union([z.number(), z.bigint()]),
+        caption: z.string().optional(),
+    })),
+});
+// Tipado plano para el form y lecturas de BD (todos los campos opcionales)
+export const inmuebleSchema = z.object({
+    id: z.union([z.number(), z.bigint()]),
+    user_id: z.union([z.number(), z.bigint()]),
+    status: z.enum(["draft", "public", "private", "to_delete"]),
+    tipo: z.enum(["casa", "terreno", "otro"]),
+    contrato: z.enum(["venta", "renta"]),
+    publicacion: publicacionSchema,
+    area00: z.number(),
+    precio00: z.number(),
+    estado: z.string(),
+    municipio: z.string(),
+    codigo_postal: z.string(),
+    asentamiento: z.string(),
+    tipo_asentamiento: z.string(),
+    num_exterior: z.string(),
+    num_interior: z.string().optional(),
+
+    // datos casa
+    metros_construidos00: z.number().optional(),
+    num_areas: z.number().optional(),
+    num_recamaras: z.number().optional(),
+    num_banos: z.number().optional(),
+    num_cocheras: z.number().optional(),
+    num_piscinas: z.number().optional(),
+
+    // datos terreno
+    regimen_propiedad: z.string().optional(),
+    uso_suelo: z.string().optional(),
+    metros_frente00: z.number().optional(),
+    metros_fondo00: z.number().optional(),
+});
+
+export type Inmueble = z.infer<typeof inmuebleSchema>;
+
+// Base compartida entre todas las variantes (sin tipo, casa ni terreno)
+const inmuebleBaseFields = {
+    status: z.enum(["draft", "public", "private", "to_delete"]),
+    contrato: z.enum(["venta", "renta"]),
+    publicacion: publicacionSchema,
+    area00: z.number(),
+    precio00: z.number(),
+    estado: z.string(),
+    municipio: z.string(),
+    codigo_postal: z.string(),
+    asentamiento: z.string(),
+    tipo_asentamiento: z.string(),
+    num_exterior: z.string(),
+    num_interior: z.string().optional(),
+};
+
+const casaInputSchema = z.object({
+    ...inmuebleBaseFields,
+    tipo: z.literal("casa"),
+    metros_construidos00: z.number(),
+    num_areas: z.number(),
+    num_recamaras: z.number().optional(),
+    num_banos: z.number().optional(),
+    num_cocheras: z.number().optional(),
+    num_piscinas: z.number().optional(),
+});
+
+const terrenoInputSchema = z.object({
+    ...inmuebleBaseFields,
+    tipo: z.literal("terreno"),
+    regimen_propiedad: z.string(),
+    uso_suelo: z.string(),
+    metros_frente00: z.number(),
+    metros_fondo00: z.number(),
+});
+
+const otroInputSchema = z.object({
+    ...inmuebleBaseFields,
+    tipo: z.literal("otro"),
+});
+
+// Unión discriminada para validación de entrada
+export const inmuebleInputSchema = z.discriminatedUnion("tipo", [
+    casaInputSchema,
+    terrenoInputSchema,
+    otroInputSchema,
+]);
+
+export type InmuebleInput = z.infer<typeof inmuebleInputSchema>;
+
+// Tipado plano para estado interno del form
+export type InmuebleFormState = Omit<z.infer<typeof inmuebleSchema>, "id" | "user_id">;
+
+export type InmuebleErrors = Partial<{
+    tipo: string;
+    contrato: string;
+    area00: string;
+    precio00: string;
+    estado: string;
+    municipio: string;
+    codigo_postal: string;
+    asentamiento: string;
+    tipo_asentamiento: string;
+    num_exterior: string;
+    num_interior: string;
+    "publicacion.portada": string;
+    "publicacion.titulo": string;
+    "publicacion.descripcion": string;
+    "publicacion.contacto.nombre": string;
+    "publicacion.contacto.email": string;
+    "publicacion.contacto.telefono": string;
+    metros_construidos00: string;
+    num_areas: string;
+    num_recamaras: string;
+    num_banos: string;
+    num_cocheras: string;
+    num_piscinas: string;
+    regimen_propiedad: string;
+    uso_suelo: string;
+    metros_frente00: string;
+    metros_fondo00: string;
+}>;
+
+export const validarInmueble = (form: InmuebleFormState): InmuebleErrors => {
+    const errors: InmuebleErrors = {};
+
+    const result = inmuebleInputSchema.safeParse(form);
+    if (!result.success) {
+        for (const issue of result.error.issues) {
+            const path = issue.path.join(".");
+            const key = path as keyof InmuebleErrors;
+            if (!errors[key]) {
+                errors[key] = issue.message;
+            }
+        }
+    }
+
+    return errors;
+};
