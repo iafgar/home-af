@@ -9,8 +9,9 @@
     "check": "tsc --noEmit",
     "migrate": "wrangler d1 migrations apply DB --local",
     "migrate:remote": "wrangler d1 migrations apply DB --remote",
-    "seed": "wrangler d1 execute DB --local --file=./db/seed.sql",
-    "seed:remote": "wrangler d1 execute DB --remote --file=./db/seed.sql",
+    "seed": "wrangler d1 execute DB --local --file=./db/seed.sql && node scripts/backfill-norm.mjs",
+    "seed:remote": "wrangler d1 execute DB --remote --file=./db/seed.sql && node scripts/backfill-norm.mjs --remote",
+    "backfill": "node scripts/backfill-norm.mjs",
     "smoke": "bash ./scripts/smoke.sh"
   },
   "dependencies": {

@@ -115,6 +115,9 @@ export const inmuebleSchema = z.object({
     num_exterior: z.string(),
     num_interior: z.string().optional(),
 
+    // keywords manuales de búsqueda (se absorben en search_norm en el backend)
+    keywords: z.array(z.string()).default([]),
+
     // datos casa
     metros_construidos00: z.number().optional(),
     num_areas: z.number().optional(),
@@ -146,6 +149,8 @@ const inmuebleBaseFields = {
     tipo_asentamiento: z.string(),
     num_exterior: z.string(),
     num_interior: z.string().optional(),
+    // keywords manuales de búsqueda; opcionales al enviar, presentes al leer
+    keywords: z.array(z.string().trim().min(1)).max(30).default([]),
 };
 
 const casaInputSchema = z.object({
@@ -216,6 +221,7 @@ export type InmuebleFormState = Omit<z.infer<typeof inmuebleSchema>, "id" | "use
 export type InmuebleErrors = Partial<{
     tipo: string;
     contrato: string;
+    keywords: string;
     area00: string;
     precio00: string;
     estado: string;

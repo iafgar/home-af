@@ -34,10 +34,17 @@ npm install-scripts approve workerd
 
 # Solo la primera vez o si borraste .wrangler/ (estado local):
 npm run migrate   # aplica migrations/ a la D1 local
-npm run seed      # usuario admin + inmuebles de ejemplo
+npm run seed      # usuario admin + inmuebles de ejemplo + backfill de *_norm
 
 npm run dev       # wrangler dev → http://localhost:3000
 ```
+
+> `npm run seed` encadena `scripts/backfill-norm.mjs`: llena las columnas
+> normalizadas de búsqueda (`search_norm`, `estado_norm`, `municipio_norm`)
+> de las filas existentes, porque D1 no puede ejecutar JS dentro de SQL.
+> Si algún día corrés la migración 0003 sobre datos propios, corré
+> `npm run backfill` una vez (o `node scripts/backfill-norm.mjs --remote`
+> en producción).
 
 El `dev` del frontend (`apps/react-desktop`) ya proxyfica `/api` a
 `http://localhost:3000`, así que no hay que tocar nada ahí.
@@ -99,13 +106,22 @@ metadatos (`user_id`, `status`, `mime_type`, `size`).
 - `GET /api/v1/inmuebles/list` — **público puro**: siempre solo `status='public'`,
   sin importar la sesión. Acepta los filtros del buscador como query params
   (todos opcionales, validados con `inmuebleSearchSchema` de ts-shared):
-  `q` (texto libre en título/descripción/ubicación vía `json_extract`),
-  `tipo`, `contrato`, `estado`, `municipio`, `precio_min`, `precio_max`,
-  `area_min`, `area_max` (precio/área en centésimas) → `{ success, inmuebles: Inmueble[] }`
+  `q` (texto libre), `tipo`, `contrato`, `estado`, `municipio`,
+  `precio_min`, `precio_max`, `area_min`, `area_max` (precio/área en centésimas)
+  → `{ success, inmuebles: Inmueble[] }`
 - `GET /api/v1/inmuebles/list/all` — `Bearer` → todos los no borrados, para el dashboard
 - `GET /api/v1/inmuebles/:id` — auth opcional: autenticado ve cualquier no borrador; anónimo solo públicos
-- `POST /api/v1/inmuebles/new` — `Bearer` + `InmuebleInput` (validado con `inmuebleInputSchema`: unión discriminada por `tipo` casa/terreno/otro) → `{ success, id }`
+- `POST /api/v1/inmuebles/new` — `Bearer` + `InmuebleInput` (unión discriminada por `tipo`;
+  incluye `keywords: string[]` opcional, máx. 30) → `{ success, id }`
 - `PUT /api/v1/inmuebles/:id` — ídem; solo el dueño o un admin
+
+**Búsqueda insensible a acentos/mayúsculas:** `q`, `estado` y `municipio` se
+comparan contra copias normalizadas (`*_norm`: minúsculas, sin diacríticos,
+ñ→n) que se recalculan en cada escritura — `jardin`, `GARDIN` y `Jardín`
+encuentran lo mismo, y `queretaro` encuentra "Querétaro". `search_norm`
+concatena título + descripción + asentamiento + las `keywords` manuales del
+usuario. Ver `src/normalize.ts`. El camino de escala (FTS5) está documentado
+en `docs/fts5.md`.
 
 `publicacion` se guarda como JSON (portada, titulo, descripcion, contacto,
 carrusel). Los campos con sufijo `00` son enteros en centésimas

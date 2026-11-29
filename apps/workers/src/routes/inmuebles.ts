@@ -2,22 +2,46 @@ import { Hono } from "hono";
 import { inmuebleInputSchema, inmuebleSearchSchema, type Inmueble, type InmuebleInput } from "../shared";
 import { mapIssues } from "../validation";
 import { requireAuth, optionalAuth, type AppEnv } from "../middleware/auth";
+import { normalizarTexto } from "../normalize";
 
 const inmuebles = new Hono<AppEnv>();
 
-// Columnas planas de la tabla; publicacion es JSON y se parsea al devolver.
+// Columnas planas de la tabla; publicacion/keywords son JSON y se parsean al
+// devolver. Las columnas *_norm son internas de búsqueda y no se retornan.
 const SELECT_COLUMNS = `id, user_id, status, tipo, contrato, publicacion,
     area00, precio00, estado, municipio, codigo_postal, asentamiento, tipo_asentamiento,
-    num_exterior, num_interior,
+    num_exterior, num_interior, keywords,
     metros_construidos00, num_areas, num_recamaras, num_banos, num_cocheras, num_piscinas,
     regimen_propiedad, uso_suelo, metros_frente00, metros_fondo00`;
 
-type InmuebleRow = Omit<Inmueble, "publicacion"> & { publicacion: string };
+type InmuebleRow = Omit<Inmueble, "publicacion" | "keywords"> & {
+    publicacion: string;
+    keywords: string;
+};
 
 function rowToInmueble(row: InmuebleRow): Inmueble {
     return {
         ...row,
         publicacion: JSON.parse(row.publicacion),
+        keywords: JSON.parse(row.keywords || "[]"),
+    };
+}
+
+// Columnas derivadas de búsqueda: copias normalizadas (minúsculas, sin
+// diacríticos, ñ→n) que se recalculan en cada escritura. search_norm es la
+// concatenación de los campos de texto libre + keywords del usuario.
+function normValues(data: InmuebleInput): {
+    search_norm: string;
+    estado_norm: string;
+    municipio_norm: string;
+} {
+    const keywords = data.keywords ?? [];
+    return {
+        search_norm: normalizarTexto(
+            `${data.publicacion.titulo} ${data.publicacion.descripcion} ${data.asentamiento} ${keywords.join(" ")}`,
+        ),
+        estado_norm: normalizarTexto(data.estado),
+        municipio_norm: normalizarTexto(data.municipio),
     };
 }
 
@@ -28,11 +52,13 @@ function inmuebleValues(
     columns: string[];
     values: (string | number | null)[];
 } {
+    const norms = normValues(data);
     return {
         columns: [
             "user_id", "status", "tipo", "contrato", "publicacion",
             "area00", "precio00", "estado", "municipio", "codigo_postal",
             "asentamiento", "tipo_asentamiento", "num_exterior", "num_interior",
+            "keywords", "search_norm", "estado_norm", "municipio_norm",
             // casa
             "metros_construidos00", "num_areas", "num_recamaras", "num_banos", "num_cocheras", "num_piscinas",
             // terreno
@@ -42,6 +68,7 @@ function inmuebleValues(
             userId, data.status, data.tipo, data.contrato, JSON.stringify(data.publicacion),
             data.area00, data.precio00, data.estado, data.municipio, data.codigo_postal,
             data.asentamiento, data.tipo_asentamiento, data.num_exterior, data.num_interior ?? null,
+            JSON.stringify(data.keywords ?? []), norms.search_norm, norms.estado_norm, norms.municipio_norm,
             // casa (la unión discriminada garantiza los campos requeridos por tipo)
             data.tipo === "casa" ? data.metros_construidos00 : null,
             data.tipo === "casa" ? data.num_areas : null,
@@ -88,17 +115,12 @@ inmuebles.get("/list", async (c) => {
     const values: (string | number)[] = [];
 
     if (filters.q != null) {
-        // Texto libre: título y descripción viven dentro del JSON publicacion
-        // (json_extract), el resto en columnas planas.
-        const like = `%${filters.q}%`;
-        clauses.push(`(
-            json_extract(publicacion, '$.titulo') LIKE ?
-            OR json_extract(publicacion, '$.descripcion') LIKE ?
-            OR estado LIKE ?
-            OR municipio LIKE ?
-            OR asentamiento LIKE ?
-        )`);
-        values.push(like, like, like, like, like);
+        // Texto libre sobre las columnas normalizadas (minúsculas, sin
+        // diacríticos, ñ→n): "jardin" y "GARDIN" encuentran "jardín".
+        // search_norm = titulo + descripcion + asentamiento + keywords.
+        const like = `%${normalizarTexto(filters.q)}%`;
+        clauses.push("(search_norm LIKE ? OR estado_norm LIKE ? OR municipio_norm LIKE ?)");
+        values.push(like, like, like);
     }
     if (filters.tipo != null) {
         clauses.push("tipo = ?");
@@ -109,12 +131,12 @@ inmuebles.get("/list", async (c) => {
         values.push(filters.contrato);
     }
     if (filters.estado != null) {
-        clauses.push("estado LIKE ?");
-        values.push(`%${filters.estado}%`);
+        clauses.push("estado_norm LIKE ?");
+        values.push(`%${normalizarTexto(filters.estado)}%`);
     }
     if (filters.municipio != null) {
-        clauses.push("municipio LIKE ?");
-        values.push(`%${filters.municipio}%`);
+        clauses.push("municipio_norm LIKE ?");
+        values.push(`%${normalizarTexto(filters.municipio)}%`);
     }
     if (filters.precio_min != null) {
         clauses.push("precio00 >= ?");

@@ -134,8 +134,9 @@ check "uploads/list sin token → HTTP 401" "401" "$LIST_CODE"
 
 echo "== inmuebles =="
 
-# Casa publicada
-CASA_JSON='{"tipo":"casa","status":"public","contrato":"venta","publicacion":{"portada":0,"titulo":"Casa smoke","descripcion":"Casa de prueba del smoke test.","contacto":{"nombre":"Smoke","email":"smoke@home-af.local"},"carrusel":[]},"area00":10000,"precio00":1000000,"estado":"Edo. Mex.","municipio":"Toluca","codigo_postal":"50000","asentamiento":"Downtown","tipo_asentamiento":"Colonia","num_exterior":"42","metros_construidos00":8000,"num_areas":2,"num_recamaras":2,"num_banos":1}'
+# Casa publicada (texto con acentos y keywords con ñ para probar la
+# normalización de la búsqueda)
+CASA_JSON='{"tipo":"casa","status":"public","contrato":"venta","publicacion":{"portada":0,"titulo":"Casa smoke","descripcion":"Casa de prueba del smoke test con jardín.","contacto":{"nombre":"Smoke","email":"smoke@home-af.local"},"carrusel":[]},"area00":10000,"precio00":1000000,"estado":"Querétaro","municipio":"Querétaro","codigo_postal":"50000","asentamiento":"Downtown","tipo_asentamiento":"Colonia","num_exterior":"42","keywords":["baño completo","montaña"],"metros_construidos00":8000,"num_areas":2,"num_recamaras":2,"num_banos":1}'
 NEW_BODY=$(curl -s -X POST "$BASE/inmuebles/new" \
     -b "$JAR" -H "Content-Type: application/json" \
     -d "$CASA_JSON")
@@ -222,7 +223,7 @@ F_TERRENO=$(curl -s "$BASE/inmuebles/list?tipo=terreno")
 check "filtro tipo=terreno NO incluye la casa" "ausente" "$(inlist "$(echo "$F_TERRENO" | list_ids)" "$CASA_ID")"
 
 F_Q=$(curl -s "$BASE/inmuebles/list?q=smoke")
-check "filtro q=smoke encuentra la casa (json_extract)" "incluido" "$(inlist "$(echo "$F_Q" | list_ids)" "$CASA_ID")"
+check "filtro q=smoke encuentra la casa" "incluido" "$(inlist "$(echo "$F_Q" | list_ids)" "$CASA_ID")"
 F_Q2=$(curl -s "$BASE/inmuebles/list?q=cadena-que-no-existe-xyz")
 check "filtro q=inexistente devuelve lista vacía" "" "$(echo "$F_Q2" | jpath inmuebles | node -e '
     let d = ""; process.stdin.on("data", (c) => (d += c));
@@ -239,6 +240,42 @@ F_BAD=$(curl -s "$BASE/inmuebles/list?precio_min=abc")
 code "filtro inválido → success false" "false" "$F_BAD"
 F_INV=$(curl -s -o /dev/null -w '%{http_code}' "$BASE/inmuebles/list?precio_min=999999&precio_max=1")
 check "rango de precio invertido → HTTP 400" "400" "$F_INV"
+
+echo "== normalización (acentos / ñ / mayúsculas) =="
+
+# La casa smoke tiene "jardín" (descripción), keywords "baño completo" y
+# "montaña", estado "Querétaro". Todo se guarda ya normalizado en
+# search_norm/estado_norm/municipio_norm.
+F_SIN_ACENTO=$(curl -s "$BASE/inmuebles/list?q=jardin")
+check "q=jardin (sin acento) encuentra 'jardín'" "incluido" "$(inlist "$(echo "$F_SIN_ACENTO" | list_ids)" "$CASA_ID")"
+F_MAYUS=$(curl -s "$BASE/inmuebles/list?q=JARDIN")
+check "q=JARDIN (mayúsculas y sin acento) encuentra 'jardín'" "incluido" "$(inlist "$(echo "$F_MAYUS" | list_ids)" "$CASA_ID")"
+F_ENIE=$(curl -s "$BASE/inmuebles/list?q=bano")
+check "q=bano (ñ→n) encuentra keyword 'baño completo'" "incluido" "$(inlist "$(echo "$F_ENIE" | list_ids)" "$CASA_ID")"
+F_MONTANA=$(curl -s "$BASE/inmuebles/list?q=montana")
+check "q=montana (ñ→n) encuentra keyword 'montaña'" "incluido" "$(inlist "$(echo "$F_MONTANA" | list_ids)" "$CASA_ID")"
+F_KW_ONLY=$(curl -s "$BASE/inmuebles/list?q=completo")
+check "q=completo (solo existe en keywords) encuentra la casa" "incluido" "$(inlist "$(echo "$F_KW_ONLY" | list_ids)" "$CASA_ID")"
+
+F_ESTADO=$(curl -s "$BASE/inmuebles/list?estado=queretaro")
+check "estado=queretaro (sin acento) encuentra 'Querétaro'" "incluido" "$(inlist "$(echo "$F_ESTADO" | list_ids)" "$CASA_ID")"
+F_MUNI=$(curl -s "$BASE/inmuebles/list?municipio=QUERETARO")
+check "municipio=QUERETARO (mayúsculas y sin acento)" "incluido" "$(inlist "$(echo "$F_MUNI" | list_ids)" "$CASA_ID")"
+
+# Validación: más de 30 keywords → 400
+F_KW_INV_BODY=$(node -e '
+    const keywords = Array.from({ length: 31 }, (_, i) => `k${i}`);
+    console.log(JSON.stringify({
+        tipo: "otro", status: "draft", contrato: "venta",
+        publicacion: { portada: 0, titulo: "x", descripcion: "x", contacto: { nombre: "x" } },
+        area00: 1, precio00: 1, estado: "x", municipio: "x",
+        codigo_postal: "x", asentamiento: "x", tipo_asentamiento: "x", num_exterior: "x",
+        keywords,
+    }));')
+F_KW_INV=$(curl -s -X POST "$BASE/inmuebles/new" \
+    -b "$JAR" -H "Content-Type: application/json" \
+    -d "$F_KW_INV_BODY")
+code "POST con 31 keywords → success false" "false" "$F_KW_INV"
 
 echo "== logout =="
 
