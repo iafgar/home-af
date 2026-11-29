@@ -3,6 +3,13 @@ import { inmuebleSearchSchema, type Inmueble, type InmuebleSearch } from '@share
 import { ApiEndpoints } from '@/lib/api'
 import { InmuebleCard } from '@/components/inmueble-card'
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react'
+import { PageHeader } from '@/components/ui/page-header'
+import { Card } from '@/components/ui/card'
+import { Field, Input, Select } from '@/components/ui/input'
+import { Button } from '@/components/ui/button'
+import { CardGridSkeleton } from '@/components/ui/skeleton'
+import { EmptyState, ErrorState } from '@/components/ui/empty-state'
+import { RefreshIcon, SearchIcon } from '@/components/icons'
 
 //
 // Buscador público de inmuebles.
@@ -88,18 +95,6 @@ function formToSearch(form: FormState): InmuebleSearch {
     }
 }
 
-const inputCls = "h-9 px-3 text-sm border border-stone-200 rounded-lg bg-white text-stone-800 outline-none focus:border-stone-400 focus:ring-2 focus:ring-stone-100 transition-all"
-const labelCls = "text-xs text-stone-400"
-
-function Field({ label, children }: { label: string, children: React.ReactNode }) {
-    return (
-        <div className="flex flex-col gap-1">
-            <label className={labelCls}>{label}</label>
-            {children}
-        </div>
-    )
-}
-
 function RouteComponent() {
     const navigate = useNavigate()
     const search = Route.useSearch()
@@ -108,6 +103,7 @@ function RouteComponent() {
     const [results, setResults] = useState<Inmueble[]>([])
     const [isLoading, setIsLoading] = useState(false)
     const [error, setError] = useState<string | null>(null)
+    const [retryToken, setRetryToken] = useState(0)
 
     // El form sigue a la URL (back/forward, enlaces compartidos)
     useEffect(() => {
@@ -120,22 +116,31 @@ function RouteComponent() {
     useEffect(() => {
         if (!hasFilters) {
             setResults([])
+            setIsLoading(false)
+            setError(null)
             return
         }
 
+        let cancelled = false
         setIsLoading(true)
+        setError(null)
+
         const fetchData = async () => {
             const result = await ApiEndpoints.v1.inmuebles.list(search)
+            if (cancelled) return
             setIsLoading(false)
             if (!result.isSuccess) {
                 setError("Error al realizar la búsqueda.")
                 return
             }
-            setError(null)
             setResults(result.value)
         }
-        fetchData()
-    }, [search, hasFilters])
+        void fetchData()
+
+        return () => {
+            cancelled = true
+        }
+    }, [search, hasFilters, retryToken])
 
     const onBuscar = (e: FormEvent) => {
         e.preventDefault()
@@ -151,139 +156,151 @@ function RouteComponent() {
             setForm(f => ({ ...f, [key]: e.target.value }))
 
     return (
-        <main className='mx-2 lg:mx-4'>
-            <h1 className="text-center text-3xl font-semibold my-8">Buscador de inmuebles</h1>
+        <main className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8 animate-fade-in">
+            <PageHeader
+                eyebrow="Buscador"
+                title="Encuentra tu próximo inmueble"
+                description="Combina texto libre, ubicación, tipo y rango de precio o superficie."
+            />
 
-            <form
-                onSubmit={onBuscar}
-                className="max-w-4xl mx-auto bg-background-light border border-stone-200 rounded-lg p-4 lg:p-6 shadow-sm"
-            >
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                    <div className="md:col-span-2">
-                        <Field label="Texto libre (título, descripción, ubicación)">
-                            <input
+            <Card className="p-4 sm:p-6">
+                <form onSubmit={onBuscar}>
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
+                        <Field label="Texto libre (título, descripción, ubicación)" className="md:col-span-2">
+                            <Input
                                 type="text"
                                 value={form.q}
                                 onChange={set("q")}
                                 placeholder="p.ej. jardín, centro, patio..."
-                                className={`${inputCls} w-full`}
+                                leadingIcon={<SearchIcon size={16} />}
+                            />
+                        </Field>
+
+                        <Field label="Tipo">
+                            <Select value={form.tipo} onChange={set("tipo")}>
+                                <option value="">Todos</option>
+                                <option value="casa">Casa</option>
+                                <option value="terreno">Terreno</option>
+                                <option value="otro">Otro</option>
+                            </Select>
+                        </Field>
+
+                        <Field label="Contrato">
+                            <Select value={form.contrato} onChange={set("contrato")}>
+                                <option value="">Todos</option>
+                                <option value="venta">Venta</option>
+                                <option value="renta">Renta</option>
+                            </Select>
+                        </Field>
+
+                        <Field label="Estado">
+                            <Select value={form.estado} onChange={set("estado")}>
+                                <option value="">Todos</option>
+                                {ESTADOS_MEXICO.map(e => <option key={e} value={e}>{e}</option>)}
+                            </Select>
+                        </Field>
+
+                        <Field label="Municipio">
+                            <Input
+                                type="text"
+                                value={form.municipio}
+                                onChange={set("municipio")}
+                                placeholder="p.ej. Querétaro"
+                            />
+                        </Field>
+
+                        <Field label="Precio mín. (MXN)">
+                            <Input
+                                type="number" min="0" step="any"
+                                value={form.precioMin}
+                                onChange={set("precioMin")}
+                                placeholder="1,500,000"
+                            />
+                        </Field>
+
+                        <Field label="Precio máx. (MXN)">
+                            <Input
+                                type="number" min="0" step="any"
+                                value={form.precioMax}
+                                onChange={set("precioMax")}
+                                placeholder="3,000,000"
+                            />
+                        </Field>
+
+                        <Field label="Área mín. (m²)">
+                            <Input
+                                type="number" min="0" step="any"
+                                value={form.areaMin}
+                                onChange={set("areaMin")}
+                                placeholder="100"
+                            />
+                        </Field>
+
+                        <Field label="Área máx. (m²)">
+                            <Input
+                                type="number" min="0" step="any"
+                                value={form.areaMax}
+                                onChange={set("areaMax")}
+                                placeholder="500"
                             />
                         </Field>
                     </div>
 
-                    <Field label="Tipo">
-                        <select value={form.tipo} onChange={set("tipo")} className={`${inputCls} w-full`}>
-                            <option value="">Todos</option>
-                            <option value="casa">Casa</option>
-                            <option value="terreno">Terreno</option>
-                            <option value="otro">Otro</option>
-                        </select>
-                    </Field>
-
-                    <Field label="Contrato">
-                        <select value={form.contrato} onChange={set("contrato")} className={`${inputCls} w-full`}>
-                            <option value="">Todos</option>
-                            <option value="venta">Venta</option>
-                            <option value="renta">Renta</option>
-                        </select>
-                    </Field>
-
-                    <Field label="Estado">
-                        <select value={form.estado} onChange={set("estado")} className={`${inputCls} w-full`}>
-                            <option value="">Todos</option>
-                            {ESTADOS_MEXICO.map(e => <option key={e} value={e}>{e}</option>)}
-                        </select>
-                    </Field>
-
-                    <Field label="Municipio">
-                        <input
-                            type="text"
-                            value={form.municipio}
-                            onChange={set("municipio")}
-                            placeholder="p.ej. Querétaro"
-                            className={`${inputCls} w-full`}
-                        />
-                    </Field>
-
-                    <Field label="Precio mín. (MXN)">
-                        <input
-                            type="number" min="0" step="any"
-                            value={form.precioMin}
-                            onChange={set("precioMin")}
-                            placeholder="1,500,000"
-                            className={`${inputCls} w-full`}
-                        />
-                    </Field>
-
-                    <Field label="Precio máx. (MXN)">
-                        <input
-                            type="number" min="0" step="any"
-                            value={form.precioMax}
-                            onChange={set("precioMax")}
-                            placeholder="3,000,000"
-                            className={`${inputCls} w-full`}
-                        />
-                    </Field>
-
-                    <Field label="Área mín. (m²)">
-                        <input
-                            type="number" min="0" step="any"
-                            value={form.areaMin}
-                            onChange={set("areaMin")}
-                            placeholder="100"
-                            className={`${inputCls} w-full`}
-                        />
-                    </Field>
-
-                    <Field label="Área máx. (m²)">
-                        <input
-                            type="number" min="0" step="any"
-                            value={form.areaMax}
-                            onChange={set("areaMax")}
-                            placeholder="500"
-                            className={`${inputCls} w-full`}
-                        />
-                    </Field>
-                </div>
-
-                <div className="flex justify-end gap-3 mt-4">
-                    <button
-                        type="button"
-                        onClick={onLimpiar}
-                        className="h-9 px-4 text-sm rounded-lg border border-stone-300 text-stone-600 hover:bg-stone-100 transition-colors cursor-pointer"
-                    >
-                        Limpiar
-                    </button>
-                    <button
-                        type="submit"
-                        className="h-9 px-6 text-sm font-medium rounded-lg bg-background-dark text-text-inverse hover:opacity-90 transition-opacity cursor-pointer"
-                    >
-                        Buscar
-                    </button>
-                </div>
-            </form>
+                    <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                        <Button type="button" variant="secondary" onClick={onLimpiar}>
+                            Limpiar filtros
+                        </Button>
+                        <Button type="submit" leftIcon={<SearchIcon size={16} />}>
+                            Buscar inmuebles
+                        </Button>
+                    </div>
+                </form>
+            </Card>
 
             <section id="resultados" className="py-8">
-                {isLoading && <p className="text-center text-stone-500">Cargando...</p>}
-                {error != null && <p className="text-center text-vintage-berry-800">{error}</p>}
+                {isLoading && <CardGridSkeleton count={8} />}
+
+                {!isLoading && error != null && (
+                    <ErrorState
+                        title="No pudimos realizar la búsqueda"
+                        description={error}
+                        action={
+                            <Button variant="secondary" onClick={() => setRetryToken((value) => value + 1)}>
+                                <RefreshIcon size={16} />
+                                Reintentar
+                            </Button>
+                        }
+                    />
+                )}
 
                 {!isLoading && error == null && hasFilters && results.length === 0 && (
-                    <p className="text-center text-stone-500">
-                        No se encontraron inmuebles con esos criterios.
-                    </p>
+                    <EmptyState
+                        icon={<SearchIcon size={22} />}
+                        title="No hay resultados"
+                        description="No encontramos inmuebles con esos criterios. Prueba a ampliar los filtros."
+                    />
                 )}
 
                 {!isLoading && error == null && !hasFilters && (
-                    <p className="text-center text-stone-500">
-                        Define algunos filtros y presiona Buscar.
-                    </p>
+                    <EmptyState
+                        icon={<SearchIcon size={22} />}
+                        title="Empieza tu búsqueda"
+                        description="Define algunos filtros y presiona Buscar para ver resultados."
+                    />
                 )}
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
-                    {results.map((item) => (
-                        <InmuebleCard inmueble={item} key={item.id} />
-                    ))}
-                </div>
+                {!isLoading && error == null && results.length > 0 && (
+                    <div className="space-y-5">
+                        <p className="text-sm text-muted">
+                            {results.length} {results.length === 1 ? "inmueble encontrado" : "inmuebles encontrados"}
+                        </p>
+                        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                            {results.map((item) => (
+                                <InmuebleCard inmueble={item} key={item.id} />
+                            ))}
+                        </div>
+                    </div>
+                )}
             </section>
         </main>
     )

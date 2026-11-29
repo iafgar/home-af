@@ -1,36 +1,45 @@
 import { useState, useEffect, useCallback } from "react";
+import { cn } from "@/lib/utils";
+import imgNotFound from "@/assets/imgNotFound.jpg";
+import { ChevronLeftIcon, ChevronRightIcon, ImageIcon } from "./icons";
 
-type SlideType = { src: string, caption?: string };
+type SlideType = { src: string; caption?: string };
 
-export function Carousel({ slides = [], autoplayMs = 4500 }: { slides?: SlideType[], autoplayMs?: number }) {
+export function Carousel({ slides = [], autoplayMs = 4500 }: { slides?: SlideType[]; autoplayMs?: number }) {
     const [current, setCurrent] = useState(0);
     const [prev, setPrev] = useState<number | null>(null);
-    const [direction, setDirection] = useState("right"); // "right" | "left"
+    const [direction, setDirection] = useState<"right" | "left">("right");
     const [animating, setAnimating] = useState(false);
     const [paused, setPaused] = useState(false);
 
     const count = slides.length;
 
     const goTo = useCallback(
-        (index:number, dir = "right") => {
-            if (animating || index === current) return;
+        (index: number, dir: "right" | "left" = "right") => {
+            if (animating || index === current || count === 0) return;
             setDirection(dir);
             setPrev(current);
             setAnimating(true);
             setCurrent(index);
         },
-        [animating, current]
+        [animating, current, count],
     );
 
-    const next = useCallback(() => goTo((current + 1) % count, "right"), [goTo, current, count]);
-    const prev_ = useCallback(() => goTo((current - 1 + count) % count, "left"), [goTo, current, count]);
+    const next = useCallback(
+        () => goTo((current + 1) % count, "right"),
+        [goTo, current, count],
+    );
+    const previous = useCallback(
+        () => goTo((current - 1 + count) % count, "left"),
+        [goTo, current, count],
+    );
 
     // Autoplay
     useEffect(() => {
-        if (paused) return;
+        if (paused || count <= 1) return;
         const id = setInterval(next, autoplayMs);
         return () => clearInterval(id);
-    }, [next, paused, autoplayMs]);
+    }, [next, paused, autoplayMs, count]);
 
     // Clear animation flag
     useEffect(() => {
@@ -44,23 +53,26 @@ export function Carousel({ slides = [], autoplayMs = 4500 }: { slides?: SlideTyp
 
     // Keyboard
     useEffect(() => {
-        const onKey = (e: KeyboardEvent) => {
-            if (e.key === "ArrowRight") next();
-            if (e.key === "ArrowLeft") prev_();
+        const onKey = (event: KeyboardEvent) => {
+            if (event.key === "ArrowRight") next();
+            if (event.key === "ArrowLeft") previous();
         };
         window.addEventListener("keydown", onKey);
         return () => window.removeEventListener("keydown", onKey);
-    }, [next, prev_]);
+    }, [next, previous]);
+
+    if (count === 0 || slides[current] == null) {
+        return (
+            <div className="mx-auto flex aspect-video w-full max-w-5xl flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border bg-surface-muted text-subtle">
+                <ImageIcon size={28} />
+                <p className="text-sm">Este inmueble no tiene imágenes en su galería.</p>
+            </div>
+        );
+    }
 
     return (
         <>
-            {/* Google Fonts */}
             <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Outfit:wght@300;400&display=swap');
-
-        .carousel-root { font-family: 'Outfit', sans-serif; }
-        .caption-font  { font-family: 'Playfair Display', serif; }
-
         @keyframes slide-in-right  { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
         @keyframes slide-out-left  { from { transform: translateX(0);    opacity: 1; } to { transform: translateX(-100%); opacity: 0; } }
         @keyframes slide-in-left   { from { transform: translateX(-100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
@@ -73,117 +85,114 @@ export function Carousel({ slides = [], autoplayMs = 4500 }: { slides?: SlideTyp
 
         @keyframes caption-up { from { transform: translateY(12px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
         .caption-enter { animation: caption-up 0.5s 0.35s cubic-bezier(0.4,0,0.2,1) both; }
-
-        .btn-arrow {
-          backdrop-filter: blur(6px);
-          -webkit-backdrop-filter: blur(6px);
-          transition: background 0.2s, transform 0.15s;
-        }
-        .btn-arrow:hover { transform: scale(1.08); }
-        .dot { transition: width 0.35s cubic-bezier(0.4,0,0.2,1), background 0.35s; }
       `}</style>
 
             <div
-                className="carousel-root relative w-full max-w-[90%] lg:max-w-[70%] mx-auto select-none"
+                className="relative mx-auto w-full max-w-5xl select-none"
                 onMouseEnter={() => setPaused(true)}
                 onMouseLeave={() => setPaused(false)}
                 role="region"
                 aria-label="Carrusel de imágenes"
             >
-                {/* ── Track ── */}
-                <div className="relative overflow-hidden rounded-sm shadow-2xl bg-neutral-900"
-                    style={{ aspectRatio: "16/9" }}>
-
-                    {/* Slide saliente */}
-                    {animating && prev !== null && (
+                <div
+                    className="relative overflow-hidden rounded-xl border border-border bg-neutral-900 shadow-lg"
+                    style={{ aspectRatio: "16/9" }}
+                >
+                    {animating && prev !== null && slides[prev] && (
                         <Slide
                             slide={slides[prev]}
                             className={direction === "right" ? "exit-left" : "exit-right"}
                         />
                     )}
 
-                    {/* Slide entrante */}
                     <Slide
                         slide={slides[current]}
                         className={animating ? (direction === "right" ? "enter-right" : "enter-left") : ""}
                         key={current}
                     />
 
-                    {/* Gradiente inferior */}
-                    <div className="absolute inset-x-0 bottom-0 h-2/5 pointer-events-none"
-                        style={{ background: "linear-gradient(to top, rgba(0,0,0,0.72) 0%, transparent 100%)" }} />
+                    <div
+                        className="pointer-events-none absolute inset-x-0 bottom-0 h-2/5"
+                        style={{
+                            background:
+                                "linear-gradient(to top, rgba(0,0,0,0.72) 0%, transparent 100%)",
+                        }}
+                        aria-hidden="true"
+                    />
 
-                    {/* Caption */}
                     {slides[current].caption && (
-                        <div className="absolute inset-x-0 bottom-0 px-7 pb-5 caption-enter" key={`cap-${current}`}>
-                            <p className="caption-font text-white text-sm md:text-lg italic leading-snug"
-                                style={{ textShadow: "0 2px 12px rgba(0,0,0,0.6)" }}>
+                        <div
+                            className="caption-enter absolute inset-x-0 bottom-0 px-5 pb-5 sm:px-7"
+                            key={`caption-${current}`}
+                        >
+                            <p
+                                className="font-display text-sm italic leading-snug text-white md:text-lg"
+                                style={{ textShadow: "0 2px 12px rgba(0,0,0,0.6)" }}
+                            >
                                 {slides[current].caption}
                             </p>
                         </div>
                     )}
 
-                    {/* Flechas */}
-                    <button
-                        onClick={prev_}
-                        aria-label="Anterior"
-                        className="btn-arrow absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full flex items-center justify-center text-white"
-                        style={{ background: "rgba(255,255,255,0.18)", border: "1px solid rgba(255,255,255,0.25)" }}
-                    >
-                        <ChevronLeft />
-                    </button>
-                    <button
-                        onClick={next}
-                        aria-label="Siguiente"
-                        className="btn-arrow absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full flex items-center justify-center text-white"
-                        style={{ background: "rgba(255,255,255,0.18)", border: "1px solid rgba(255,255,255,0.25)" }}
-                    >
-                        <ChevronRight />
-                    </button>
+                    {count > 1 && (
+                        <>
+                            <button
+                                type="button"
+                                onClick={previous}
+                                aria-label="Imagen anterior"
+                                className="absolute left-3 top-1/2 flex size-10 -translate-y-1/2 items-center justify-center rounded-full border border-white/25 bg-black/40 text-white backdrop-blur transition-all hover:scale-105 hover:bg-black/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                            >
+                                <ChevronLeftIcon size={20} />
+                            </button>
+                            <button
+                                type="button"
+                                onClick={next}
+                                aria-label="Imagen siguiente"
+                                className="absolute right-3 top-1/2 flex size-10 -translate-y-1/2 items-center justify-center rounded-full border border-white/25 bg-black/40 text-white backdrop-blur transition-all hover:scale-105 hover:bg-black/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                            >
+                                <ChevronRightIcon size={20} />
+                            </button>
+                        </>
+                    )}
                 </div>
 
-                {/* ── Dots ── */}
-                <div className="flex items-center justify-center gap-2 mt-4">
-                    {slides.map((_, i) => (
-                        <button
-                            key={i}
-                            onClick={() => goTo(i, i > current ? "right" : "left")}
-                            aria-label={`Ir a imagen ${i + 1}`}
-                            className="dot h-1.5 rounded-full"
-                            style={{
-                                width: i === current ? "2rem" : "0.5rem",
-                                background: i === current ? "#d4a853" : "rgba(0,0,0,0.25)",
-                            }}
-                        />
-                    ))}
-                </div>
+                {count > 1 && (
+                    <div className="mt-4 flex items-center justify-center gap-2">
+                        {slides.map((_, index) => (
+                            <button
+                                key={index}
+                                type="button"
+                                onClick={() => goTo(index, index > current ? "right" : "left")}
+                                aria-label={`Ir a la imagen ${index + 1}`}
+                                aria-current={index === current}
+                                className={cn(
+                                    "h-1.5 rounded-full transition-all duration-300",
+                                    index === current
+                                        ? "w-8 bg-primary"
+                                        : "w-2 bg-border-strong hover:bg-muted",
+                                )}
+                            />
+                        ))}
+                    </div>
+                )}
             </div>
         </>
     );
 }
 
-/* ─── Slide helper ───────────────────────────────────────────────── */
-function Slide({ slide, className = "" }: { slide: SlideType, className: string }) {
+function Slide({ slide, className = "" }: { slide: SlideType; className?: string }) {
     return (
         <div className={`absolute inset-0 ${className}`}>
             <img
                 src={slide.src}
                 alt={slide.caption || ""}
-                className="w-full h-full object-cover"
+                className="h-full w-full object-cover"
                 draggable={false}
+                onError={({ currentTarget }) => {
+                    currentTarget.onerror = null;
+                    currentTarget.src = imgNotFound;
+                }}
             />
         </div>
     );
 }
-
-/* ─── Icons ─────────────────────────────────────────────────────── */
-const ChevronLeft = () => (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-        <polyline points="15 18 9 12 15 6" />
-    </svg>
-);
-const ChevronRight = () => (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-        <polyline points="9 18 15 12 9 6" />
-    </svg>
-);

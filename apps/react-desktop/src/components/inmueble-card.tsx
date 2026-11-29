@@ -2,77 +2,85 @@ import { Link } from '@tanstack/react-router';
 import type { Inmueble } from '@shared/schemas';
 import { capitalizeString, formatMetric, formatMoney } from '@/lib/utils';
 import imgNotFound from '@/assets/imgNotFound.jpg';
+import { MapPinIcon, RulerIcon } from './icons';
+import { Badge } from './ui/badge';
 
 // Tarjeta de inmueble para grillas de resultados.
 // La usan la página pública (homepage) y el buscador.
 export function InmuebleCard({ inmueble }: { inmueble: Inmueble }) {
-    return (
-        <Link to={`/inmuebles/${inmueble.id}`}>
-            <div
-                className="bg-background-light rounded-sm overflow-hidden shadow-sm border border-stone-200 hover:shadow-xl transition-all duration-300 cursor-pointer flex flex-col"
-            >
-                {/* Header */}
-                <div className="bg-background-dark px-5 py-4 flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                        <span className="text-text-inverse text-lg font-semibold tracking-wide">
-                            {capitalizeString(inmueble.tipo)}
-                        </span>
-                    </div>
-                    <span
-                        className={`text-xs font-medium px-3 py-1 rounded-full ${inmueble.contrato === "renta"
-                            ? "bg-vintage-berry-100 text-vintage-berry-800 border border-vintage-berry-300"
-                            : "bg-mint-cream-100 text-mint-cream-800 border border-mint-cream-300"
-                            }`}
-                    >
-                        {inmueble.contrato}
-                    </span>
-                </div>
+    const isRenta = inmueble.contrato === "renta";
+    const titulo = inmueble.publicacion.titulo?.trim();
 
-                {/* Portada */}
-                <div className="space-y-1 max-w-[100%] h-[300px] overflow-hidden">
-                    <img className='w-[100%] h-[100%] object-cover object-center'
+    return (
+        <Link
+            to={`/inmuebles/${inmueble.id}`}
+            className="group block h-full rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+        >
+            <article className="flex h-full flex-col overflow-hidden rounded-xl border border-border bg-surface shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-border-strong hover:shadow-xl">
+                <div className="relative aspect-[4/3] overflow-hidden bg-surface-muted">
+                    <img
                         src={`/api/v1/uploads/${inmueble.publicacion.portada}`}
-                        alt=""
-                        srcSet=""
+                        alt={titulo || `Inmueble ${inmueble.tipo} en ${inmueble.municipio}`}
+                        loading="lazy"
+                        decoding="async"
+                        className="h-full w-full object-cover object-center transition-transform duration-500 group-hover:scale-105"
                         onError={({ currentTarget }) => {
                             currentTarget.onerror = null;
                             currentTarget.src = imgNotFound;
                         }}
                     />
-                </div>
+                    <div
+                        className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-black/5"
+                        aria-hidden="true"
+                    />
 
-                {/* Datos Genéricos */}
-                <div className="px-5 py-4 flex flex-col gap-3 flex-1">
-                    <div className="flex items-end justify-between border-b border-stone-200 pb-3">
-                        <div>
-                            <p className="text-xs text-stone-400 uppercase tracking-widest">Precio</p>
-                            <p className="font-serif text-stone-800 text-xl font-semibold">
-                                {formatMoney(inmueble.precio00 / 100.0)}
-                            </p>
-                        </div>
-                        <div className="text-right">
-                            <p className="text-xs text-stone-400 uppercase tracking-widest">Área</p>
-                            <p className="font-serif text-stone-800 text-xl font-semibold">
-                                {formatMetric(inmueble.area00)}
-                            </p>
-                        </div>
+                    <div className="absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-3">
+                        <Badge
+                            tone={isRenta ? "accent" : "success"}
+                            className="backdrop-blur-sm shadow-sm"
+                        >
+                            {capitalizeString(inmueble.contrato)}
+                        </Badge>
+                        <Badge
+                            tone="neutral"
+                            className="border-white/20 bg-black/35 text-white backdrop-blur-sm"
+                        >
+                            {capitalizeString(inmueble.tipo)}
+                        </Badge>
                     </div>
 
-                    <div className="space-y-1">
-                        <p className="text-xs text-stone-400 uppercase tracking-widest">Ubicación</p>
-                        <p className="text-stone-800 font-medium text-sm">
-                            {inmueble.tipo_asentamiento} {inmueble.asentamiento}
+                    <div className="absolute inset-x-0 bottom-0 p-4">
+                        <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-white/70">
+                            Precio
                         </p>
-                        <p className="text-stone-500 text-xs">
-                            {inmueble.municipio}, {inmueble.estado} · CP {inmueble.codigo_postal}
-                        </p>
-                        <p className="text-stone-500 text-xs">
-                            Núm. exterior: {inmueble.num_exterior}
-                            {inmueble.num_interior ? ` · Interior: ${inmueble.num_interior}` : ""}
+                        <p className="font-display text-2xl font-semibold text-white drop-shadow-sm">
+                            {formatMoney(inmueble.precio00 / 100)}
                         </p>
                     </div>
                 </div>
-            </div>
+
+                <div className="flex flex-1 flex-col gap-3 p-4">
+                    <div>
+                        <h3 className="line-clamp-1 font-medium text-foreground">
+                            {titulo || `Inmueble en ${capitalizeString(inmueble.tipo)}`}
+                        </h3>
+                        <p className="mt-1 flex items-center gap-1.5 text-sm text-muted">
+                            <MapPinIcon size={15} className="shrink-0 text-subtle" />
+                            <span className="line-clamp-1">
+                                {inmueble.asentamiento}, {inmueble.municipio}
+                            </span>
+                        </p>
+                    </div>
+
+                    <div className="mt-auto flex items-center justify-between border-t border-border pt-3 text-xs text-subtle">
+                        <span className="inline-flex items-center gap-1.5">
+                            <RulerIcon size={14} />
+                            {formatMetric(inmueble.area00)}
+                        </span>
+                        <span className="line-clamp-1">{inmueble.estado}</span>
+                    </div>
+                </div>
+            </article>
         </Link>
     );
 }

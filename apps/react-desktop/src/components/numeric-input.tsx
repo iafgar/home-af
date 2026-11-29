@@ -1,4 +1,5 @@
 import { useState, useRef, useCallback, forwardRef } from "react";
+import { cn } from "@/lib/utils";
 
 function formatDisplay(raw: string): string {
     if (!raw && raw !== "0") return "";
@@ -134,7 +135,7 @@ export const NumericInput = forwardRef<HTMLInputElement, NumericInputProps>(
                 const typedDisplay = inputEl.value;
 
                 // Strip commas → raw string
-                let raw = typedDisplay.replace(/,/g, "");
+                const raw = typedDisplay.replace(/,/g, "");
 
                 // Guard: only allow digits, one dot, and optional leading minus
                 const validPattern = allowNegative
@@ -207,25 +208,23 @@ export const NumericInput = forwardRef<HTMLInputElement, NumericInputProps>(
                 {label && (
                     <label
                         htmlFor={inputId}
-                        className="text-sm font-medium text-gray-700 dark:text-gray-300"
+                        className="text-xs font-medium text-muted"
                     >
                         {label}
                     </label>
                 )}
 
                 <div
-                    className={[
-                        "flex items-center rounded-lg border bg-white dark:bg-gray-900 transition-colors",
+                    className={cn(
+                        "flex h-10 items-center rounded-lg border bg-surface transition-colors",
                         error
-                            ? "border-red-400 focus-within:ring-2 focus-within:ring-red-300"
-                            : "border-gray-300 dark:border-gray-600 focus-within:ring-2 focus-within:ring-blue-400 focus-within:border-blue-400",
-                        disabled ? "opacity-50 cursor-not-allowed bg-gray-50 dark:bg-gray-800" : "",
-                    ]
-                        .filter(Boolean)
-                        .join(" ")}
+                            ? "border-danger focus-within:ring-2 focus-within:ring-danger/25"
+                            : "border-border hover:border-border-strong focus-within:border-primary focus-within:ring-2 focus-within:ring-ring/30",
+                        disabled && "cursor-not-allowed bg-surface-muted opacity-60",
+                    )}
                 >
                     {prefix && (
-                        <span className="pl-3 pr-1 text-gray-400 dark:text-gray-500 text-sm select-none shrink-0">
+                        <span className="shrink-0 select-none pl-3 pr-1 text-sm text-subtle">
                             {prefix}
                         </span>
                     )}
@@ -244,24 +243,21 @@ export const NumericInput = forwardRef<HTMLInputElement, NumericInputProps>(
                         onKeyDown={handleKeyDown}
                         aria-invalid={!!error}
                         aria-describedby={error ? `${inputId}-error` : undefined}
-                        className={[
-                            "flex-1 min-w-0 bg-transparent py-2 text-right font-mono text-sm",
-                            "text-gray-900 dark:text-gray-100",
-                            "placeholder:text-gray-300 dark:placeholder:text-gray-600",
+                        className={cn(
+                            "min-w-0 flex-1 bg-transparent py-2 text-right font-mono text-sm",
+                            "text-foreground placeholder:text-subtle",
                             "outline-none",
-                            !hasAffix ? "px-3" : "",
-                            prefix ? "pl-1 pr-0" : "",
-                            suffix ? "pl-3 pr-1" : "",
-                            prefix && suffix ? "px-1" : "",
-                            disabled ? "cursor-not-allowed" : "",
+                            !hasAffix && "px-3",
+                            prefix && "pl-1 pr-0",
+                            suffix && "pl-3 pr-1",
+                            prefix && suffix && "px-1",
+                            disabled && "cursor-not-allowed",
                             className,
-                        ]
-                            .filter(Boolean)
-                            .join(" ")}
+                        )}
                     />
 
                     {suffix && (
-                        <span className="pr-3 pl-1 text-gray-400 dark:text-gray-500 text-sm select-none shrink-0">
+                        <span className="shrink-0 select-none pl-1 pr-3 text-sm text-subtle">
                             {suffix}
                         </span>
                     )}
@@ -271,7 +267,7 @@ export const NumericInput = forwardRef<HTMLInputElement, NumericInputProps>(
                     <p
                         id={`${inputId}-error`}
                         role="alert"
-                        className="text-xs text-red-500 mt-0.5"
+                        className="mt-0.5 text-xs text-danger"
                     >
                         {error}
                     </p>

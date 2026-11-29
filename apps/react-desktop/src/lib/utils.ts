@@ -1,3 +1,8 @@
+// Une clases descartando valores falsy. Evita traer una dependencia extra
+// solo para el clásico patrón de clases condicionales.
+export function cn(...classes: Array<string | false | null | undefined>): string {
+    return classes.filter(Boolean).join(" ");
+}
 
 export const TIPO_ICONS: Record<string, string> = {
     Casa: "🏠",

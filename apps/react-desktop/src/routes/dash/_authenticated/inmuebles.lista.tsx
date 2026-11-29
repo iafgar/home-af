@@ -2,8 +2,15 @@ import InmueblesTable from '@/components/inmueble-table';
 import { ApiEndpoints } from '@/lib/api'
 import { capitalizeString } from '@/lib/utils';
 import { type Inmueble } from '@shared/schemas';
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
 import { useEffect, useMemo, useState } from 'react';
+import { PageHeader } from '@/components/ui/page-header';
+import { Badge } from '@/components/ui/badge';
+import { buttonVariants } from '@/components/ui/button-styles';
+import { Field, Select } from '@/components/ui/input';
+import { TableSkeleton } from '@/components/ui/skeleton';
+import { ErrorState } from '@/components/ui/empty-state';
+import { PlusSignIcon, RefreshIcon } from '@/components/icons';
 
 export const Route = createFileRoute('/dash/_authenticated/inmuebles/lista')({
   component: RouteComponent,
@@ -16,47 +23,95 @@ function RouteComponent() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [filterTipo, setFilterTipo] = useState<string>("Todos");
+  const [reloadToken, setReloadToken] = useState(0);
 
+  // listAll(): todos los no borrados (drafts y privados incluidos).
   useEffect(() => {
-    setIsLoading(true);
+    let cancelled = false;
 
     const fetchData = async () => {
-      // listAll(): todos los no borrados (drafts y privados incluidos).
       const result = await ApiEndpoints.v1.inmuebles.listAll();
+      if (cancelled) return;
+      setIsLoading(false);
       if (!result.isSuccess) {
-        setError("Error loading the data.");
-        setIsLoading(false);
+        setError("No se pudieron cargar los inmuebles.");
         return;
       }
-      setIsLoading(false);
       setData(result.value);
-    }
-    fetchData();
-  }, []);
+    };
+
+    void fetchData();
+    return () => {
+      cancelled = true;
+    };
+  }, [reloadToken]);
+
+  const reload = () => {
+    setIsLoading(true);
+    setError(null);
+    setReloadToken((value) => value + 1);
+  };
 
   const filteredData = useMemo(() => {
     if (filterTipo === "Todos") return data;
     return data.filter(i => i.tipo === filterTipo);
   }, [data, filterTipo]);
 
-  if (isLoading) return <div>Cargando....</div>;
-  if (error != null) return <div>{error}</div>;
+  return (
+    <div>
+      <PageHeader
+        eyebrow="Gestión"
+        title="Inmuebles"
+        description="Consulta, filtra y edita las propiedades de tu portafolio."
+        actions={
+          <>
+            {!isLoading && error == null && (
+              <Badge tone="neutral">
+                {filteredData.length} de {data.length}
+              </Badge>
+            )}
+            <Link to="/dash/inmuebles/nuevo" className={buttonVariants({ size: "md" })}>
+              <PlusSignIcon size={16} />
+              Nuevo inmueble
+            </Link>
+          </>
+        }
+      />
 
-  return (<>
-    <div className="mb-4 flex items-end gap-4">
-      <div className="flex flex-col gap-1">
-        <label className="text-xs text-stone-400">Filtrar por tipo</label>
-        <select
-          value={filterTipo}
-          onChange={e => setFilterTipo(e.target.value)}
-          className="h-9 px-3 text-sm border border-stone-200 rounded-lg bg-white text-stone-800 outline-none focus:border-stone-400 focus:ring-2 focus:ring-stone-100 transition-all"
-        >
-          {TIPOS.map(t => (
-            <option key={t} value={t}>{capitalizeString(t)}</option>
-          ))}
-        </select>
+      <div className="mb-4 flex flex-wrap items-end gap-4 rounded-xl border border-border bg-surface p-4 shadow-sm">
+        <Field label="Filtrar por tipo" className="max-w-48">
+          <Select
+            value={filterTipo}
+            onChange={e => setFilterTipo(e.target.value)}
+          >
+            {TIPOS.map(t => (
+              <option key={t} value={t}>{capitalizeString(t)}</option>
+            ))}
+          </Select>
+        </Field>
       </div>
+
+      {isLoading ? (
+        <TableSkeleton rows={8} columns={7} />
+      ) : error != null ? (
+        <ErrorState
+          title="No pudimos cargar los inmuebles"
+          description={error}
+          action={
+            <button type="button" onClick={reload} className={buttonVariants({ variant: "secondary" })}>
+              <RefreshIcon size={16} />
+              Reintentar
+            </button>
+          }
+        />
+      ) : (
+        <>
+          <InmueblesTable inmuebles={filteredData} />
+          <p className="mt-2 text-xs text-subtle sm:hidden">
+            Desliza horizontalmente para ver todas las columnas.
+          </p>
+        </>
+      )}
     </div>
-    <InmueblesTable inmuebles={filteredData}/>
-  </>);
+  );
 }

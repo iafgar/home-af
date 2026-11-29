@@ -1,29 +1,28 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { ApiEndpoints } from '@/lib/api'
 import { formatDate } from '@/lib/utils'
 import { invalidateProfile } from '@/lib/session'
-import { useToast } from '@/components/toast'
+import { useToast } from '@/lib/toast-context'
 import type { UserProfile, UserSessionInfo } from '@shared/schemas'
+import { PageHeader } from '@/components/ui/page-header'
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Field, FormError, Input } from '@/components/ui/input'
+import { EmptyState } from '@/components/ui/empty-state'
+import { ListSkeleton } from '@/components/ui/skeleton'
+import { LockIcon, ShieldCheckIcon, UserIcon } from '@/components/icons'
 
 export const Route = createFileRoute('/dash/_authenticated/account')({
   component: RouteComponent,
 })
-
-const inputClass = "w-full rounded-lg border border-gray-200 px-3 py-2 text-sm outline-none transition focus:border-gray-400 focus:ring-2 focus:ring-gray-100";
-const labelClass = "mb-1.5 block text-sm text-gray-600";
-const primaryButtonClass = "rounded-lg bg-gray-900 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-gray-700 disabled:opacity-50";
-const linkButtonClass = "text-sm text-red-600 underline underline-offset-2 transition hover:text-red-700 disabled:opacity-50";
-
-function Section({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
-  return (
-    <section className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
-      <h2 className="text-base font-medium text-gray-900">{title}</h2>
-      {description && <p className="mt-1 text-sm text-gray-500">{description}</p>}
-      <div className="mt-4">{children}</div>
-    </section>
-  );
-}
 
 function RouteComponent() {
   const { profile: initialProfile } = Route.useRouteContext();
@@ -139,171 +138,213 @@ function RouteComponent() {
   };
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
-      <Section title="Perfil" description="Datos de tu cuenta.">
-        <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div>
-            <dt className="text-xs uppercase tracking-wide text-gray-400">Usuario</dt>
-            <dd className="mt-0.5 text-sm text-gray-800">{profile.username}</dd>
-          </div>
-          <div>
-            <dt className="text-xs uppercase tracking-wide text-gray-400">Correo</dt>
-            <dd className="mt-0.5 text-sm text-gray-800">{profile.email}</dd>
-          </div>
-          <div>
-            <dt className="text-xs uppercase tracking-wide text-gray-400">Rol</dt>
-            <dd className="mt-0.5 text-sm text-gray-800">
-              {profile.role === "admin" ? "Administrador" : "Usuario"}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-xs uppercase tracking-wide text-gray-400">Miembro desde</dt>
-            <dd className="mt-0.5 text-sm text-gray-800">{formatDate(profile.created_at, "s")}</dd>
-          </div>
-        </dl>
-      </Section>
+    <div>
+      <PageHeader
+        eyebrow="Cuenta"
+        title="Mi cuenta"
+        description="Gestiona tus datos de acceso y revisa las sesiones abiertas."
+      />
 
-      {/* Formularios a la izquierda, sesiones a la derecha (en pantallas anchas). */}
-      <div className="grid items-start gap-6 lg:grid-cols-5">
-        <div className="space-y-6 lg:col-span-3">
-          <Section title="Cambiar correo" description="Te pedimos tu contraseña actual para confirmar el cambio.">
-            <form onSubmit={handleEmailSubmit} className="space-y-4">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label className={labelClass} htmlFor="account-email">Nuevo correo</label>
-                  <input
-                    id="account-email"
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    required
-                    className={inputClass}
-                  />
-                </div>
-                <div>
-                  <label className={labelClass} htmlFor="account-email-password">Contraseña actual</label>
-                  <input
-                    id="account-email-password"
-                    type="password"
-                    value={emailPassword}
-                    onChange={(e) => setEmailPassword(e.target.value)}
-                    placeholder="••••••••"
-                    required
-                    className={inputClass}
-                  />
-                </div>
-              </div>
-              {emailError && (
-                <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{emailError}</p>
-              )}
-              <button type="submit" disabled={emailSaving} className={primaryButtonClass}>
-                {emailSaving ? "Guardando…" : "Guardar correo"}
-              </button>
-            </form>
-          </Section>
-
-          <Section title="Cambiar contraseña" description="Al cambiarla, tus demás sesiones se cerrarán.">
-            <form onSubmit={handlePasswordSubmit} className="space-y-4">
-              <div>
-                <label className={labelClass} htmlFor="account-current-password">Contraseña actual</label>
-                <input
-                  id="account-current-password"
-                  type="password"
-                  value={currentPassword}
-                  onChange={(e) => setCurrentPassword(e.target.value)}
-                  placeholder="••••••••"
-                  required
-                  className={inputClass}
-                />
-              </div>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label className={labelClass} htmlFor="account-new-password">Nueva contraseña</label>
-                  <input
-                    id="account-new-password"
-                    type="password"
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="Mínimo 8 caracteres"
-                    required
-                    minLength={8}
-                    className={inputClass}
-                  />
-                </div>
-                <div>
-                  <label className={labelClass} htmlFor="account-confirm-password">Confirmar nueva contraseña</label>
-                  <input
-                    id="account-confirm-password"
-                    type="password"
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="••••••••"
-                    required
-                    className={inputClass}
-                  />
-                </div>
-              </div>
-              {passwordError && (
-                <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{passwordError}</p>
-              )}
-              <button type="submit" disabled={passwordSaving} className={primaryButtonClass}>
-                {passwordSaving ? "Guardando…" : "Cambiar contraseña"}
-              </button>
-            </form>
-          </Section>
-        </div>
-
-        <div className="lg:col-span-2">
-          <Section title="Sesiones activas" description="Dispositivos con una sesión abierta en tu cuenta.">
-            {sessionsLoading ? (
-              <p className="text-sm text-gray-500">Cargando sesiones…</p>
-            ) : sessions.length === 0 ? (
-              <p className="text-sm text-gray-500">No hay sesiones activas.</p>
-            ) : (
-              <ul className="space-y-2">
-                {sessions.map((session) => (
-                  <li
-                    key={String(session.id)}
-                    className="flex items-center justify-between gap-4 rounded-lg border border-gray-100 px-4 py-3"
-                  >
-                    <div>
-                      <p className="flex flex-wrap items-center gap-2 text-sm text-gray-800">
-                        Iniciada el {formatDate(session.created_at, "s")}
-                        {session.current && (
-                          <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs text-emerald-700">
-                            Esta sesión
-                          </span>
-                        )}
-                      </p>
-                      <p className="text-xs text-gray-500">
-                        Expira el {formatDate(session.expires_at, "ms")}
-                      </p>
-                    </div>
-                    {!session.current && (
-                      <button
-                        type="button"
-                        onClick={() => handleRevoke(session.id)}
-                        className={linkButtonClass}
-                      >
-                        Cerrar
-                      </button>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-
-            <div className="mt-4 flex justify-end">
-              <button
-                type="button"
-                onClick={handleLogoutAll}
-                disabled={!hasOtherSessions}
-                className={linkButtonClass}
-              >
-                Cerrar todas las demás sesiones
-              </button>
+      <div className="space-y-6">
+        <Card>
+          <CardHeader className="flex flex-row items-center gap-4">
+            <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary ring-1 ring-primary/20">
+              <UserIcon size={20} />
+            </span>
+            <div className="min-w-0">
+              <CardTitle>Perfil</CardTitle>
+              <CardDescription>Datos de tu cuenta.</CardDescription>
             </div>
-          </Section>
+          </CardHeader>
+          <CardContent>
+            <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <div>
+                <dt className="text-[11px] font-semibold uppercase tracking-wide text-subtle">Usuario</dt>
+                <dd className="mt-0.5 text-sm text-foreground">{profile.username}</dd>
+              </div>
+              <div>
+                <dt className="text-[11px] font-semibold uppercase tracking-wide text-subtle">Correo</dt>
+                <dd className="mt-0.5 break-all text-sm text-foreground">{profile.email}</dd>
+              </div>
+              <div>
+                <dt className="text-[11px] font-semibold uppercase tracking-wide text-subtle">Rol</dt>
+                <dd className="mt-0.5">
+                  <Badge tone={profile.role === "admin" ? "primary" : "neutral"}>
+                    {profile.role === "admin" ? "Administrador" : "Usuario"}
+                  </Badge>
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[11px] font-semibold uppercase tracking-wide text-subtle">Miembro desde</dt>
+                <dd className="mt-0.5 text-sm text-foreground">{formatDate(profile.created_at, "s")}</dd>
+              </div>
+            </dl>
+          </CardContent>
+        </Card>
+
+        {/* Formularios a la izquierda, sesiones a la derecha (en pantallas anchas). */}
+        <div className="grid items-start gap-6 lg:grid-cols-5">
+          <div className="space-y-6 lg:col-span-3">
+            <Card>
+              <CardHeader>
+                <CardTitle>Cambiar correo</CardTitle>
+                <CardDescription>Te pedimos tu contraseña actual para confirmar el cambio.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <form onSubmit={handleEmailSubmit} className="space-y-4">
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <Field label="Nuevo correo" htmlFor="account-email">
+                      <Input
+                        id="account-email"
+                        type="email"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        required
+                        leadingIcon={<UserIcon size={16} />}
+                      />
+                    </Field>
+                    <Field label="Contraseña actual" htmlFor="account-email-password">
+                      <Input
+                        id="account-email-password"
+                        type="password"
+                        value={emailPassword}
+                        onChange={(e) => setEmailPassword(e.target.value)}
+                        placeholder="••••••••"
+                        autoComplete="current-password"
+                        required
+                        leadingIcon={<LockIcon size={16} />}
+                      />
+                    </Field>
+                  </div>
+                  {emailError && <FormError>{emailError}</FormError>}
+                  <Button type="submit" loading={emailSaving} loadingText="Guardando…">
+                    Guardar correo
+                  </Button>
+                </form>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle>Cambiar contraseña</CardTitle>
+                <CardDescription>Al cambiarla, tus demás sesiones se cerrarán.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <form onSubmit={handlePasswordSubmit} className="space-y-4">
+                  <Field label="Contraseña actual" htmlFor="account-current-password">
+                    <Input
+                      id="account-current-password"
+                      type="password"
+                      value={currentPassword}
+                      onChange={(e) => setCurrentPassword(e.target.value)}
+                      placeholder="••••••••"
+                      autoComplete="current-password"
+                      required
+                      leadingIcon={<LockIcon size={16} />}
+                    />
+                  </Field>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <Field label="Nueva contraseña" htmlFor="account-new-password">
+                      <Input
+                        id="account-new-password"
+                        type="password"
+                        value={newPassword}
+                        onChange={(e) => setNewPassword(e.target.value)}
+                        placeholder="Mínimo 8 caracteres"
+                        autoComplete="new-password"
+                        required
+                        minLength={8}
+                        leadingIcon={<LockIcon size={16} />}
+                      />
+                    </Field>
+                    <Field label="Confirmar nueva contraseña" htmlFor="account-confirm-password">
+                      <Input
+                        id="account-confirm-password"
+                        type="password"
+                        value={confirmPassword}
+                        onChange={(e) => setConfirmPassword(e.target.value)}
+                        placeholder="••••••••"
+                        autoComplete="new-password"
+                        required
+                        leadingIcon={<LockIcon size={16} />}
+                      />
+                    </Field>
+                  </div>
+                  {passwordError && <FormError>{passwordError}</FormError>}
+                  <Button type="submit" loading={passwordSaving} loadingText="Guardando…">
+                    Cambiar contraseña
+                  </Button>
+                </form>
+              </CardContent>
+            </Card>
+          </div>
+
+          <div className="lg:col-span-2">
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <ShieldCheckIcon size={18} className="text-primary" />
+                  Sesiones activas
+                </CardTitle>
+                <CardDescription>Dispositivos con una sesión abierta en tu cuenta.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                {sessionsLoading ? (
+                  <ListSkeleton rows={3} />
+                ) : sessions.length === 0 ? (
+                  <EmptyState
+                    icon={<ShieldCheckIcon size={22} />}
+                    title="No hay sesiones activas"
+                    description="Inicia sesión desde otro dispositivo para verlo aquí."
+                    className="border-0 bg-transparent px-2 py-8"
+                  />
+                ) : (
+                  <ul className="space-y-2">
+                    {sessions.map((session) => (
+                      <li
+                        key={String(session.id)}
+                        className="flex items-center justify-between gap-3 rounded-lg border border-border bg-surface-muted/40 px-4 py-3"
+                      >
+                        <div className="min-w-0">
+                          <p className="flex flex-wrap items-center gap-2 text-sm text-foreground">
+                            Iniciada el {formatDate(session.created_at, "s")}
+                            {session.current && (
+                              <Badge tone="success">Esta sesión</Badge>
+                            )}
+                          </p>
+                          <p className="mt-0.5 text-xs text-muted">
+                            Expira el {formatDate(session.expires_at, "ms")}
+                          </p>
+                        </div>
+                        {!session.current && (
+                          <Button
+                            type="button"
+                            variant="linkDanger"
+                            onClick={() => handleRevoke(session.id)}
+                            className="shrink-0 text-danger"
+                          >
+                            Cerrar
+                          </Button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+
+                <div className="mt-4 flex justify-end border-t border-border pt-4">
+                  <Button
+                    type="button"
+                    variant="linkDanger"
+                    onClick={handleLogoutAll}
+                    disabled={!hasOtherSessions || sessionsLoading}
+                    className="text-danger"
+                  >
+                    Cerrar todas las demás sesiones
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
         </div>
       </div>
     </div>

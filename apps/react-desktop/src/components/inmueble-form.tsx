@@ -1,12 +1,18 @@
 import { ApiEndpoints } from "@/lib/api";
 import { inmuebleInputSchema, validarInmueble, type InmuebleInput, type InmuebleFormState, type Upload } from "@shared/schemas";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Modal } from "./modal";
-import { PlusSignIcon, UploadIcon, XIcon } from "./icons";
-import { useToast } from "./toast";
-import LoadingSpinner from "./loading-spinner";
+import { PlusSignIcon, UploadIcon, XIcon, ImageIcon } from "./icons";
+import { useToast } from "@/lib/toast-context";
 import { failure, success, type Result } from "@/lib/result";
 import { NumericInput } from "./numeric-input";
+import { cn } from "@/lib/utils";
+import { Button } from "./ui/button";
+import { Card } from "./ui/card";
+import { Field, Input, Select, Textarea } from "./ui/input";
+import { EmptyState } from "./ui/empty-state";
+import { GallerySkeleton } from "./ui/skeleton";
+import { Spinner } from "./ui/spinner";
 
 const TIPOS = ["casa", "terreno", "otro"];
 const TIPOS_ASENTAMIENTO = ["Colonia", "Fraccionamiento", "Ejido", "Ranchería", "Zona industrial"];
@@ -22,7 +28,7 @@ function parseKeywordsInput(raw: string): string[] {
     )];
 }
 
-export const EmptyInmuebleInput: InmuebleFormState = {
+const EmptyInmuebleInput: InmuebleFormState = {
     status: "public", tipo: "casa", contrato: "venta", area00: 0, precio00: 0,
     estado: "", municipio: "", codigo_postal: "", asentamiento: "",
     tipo_asentamiento: "", num_exterior: "", num_interior: undefined,
@@ -40,23 +46,33 @@ export const EmptyInmuebleInput: InmuebleFormState = {
     metros_fondo00: undefined,
 };
 
+function FormSection({ title, children }: { title: string; children: ReactNode }) {
+    return (
+        <section className="space-y-3">
+            <h3 className="border-b border-border pb-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-subtle">
+                {title}
+            </h3>
+            {children}
+        </section>
+    );
+}
+
 function ImageModal({
     onClose,
-    // onSelectUpload,
     onPickImage,
     showModal,
 }: {
-    onClose: { (): void },
-    // onSelectUpload: { (id: string): void },
-    onPickImage: { (id: number | bigint): void },
-    // onUploadImage: { (files: File): void },
-    showModal: boolean
+    onClose: () => void;
+    onPickImage: (id: number | bigint) => void;
+    showModal: boolean;
 }) {
     const { toast } = useToast();
     const [isDragging, setIsDragging] = useState(false);
     const fileInputRef = useRef<HTMLInputElement>(null);
     const [uploads, setUploads] = useState<Upload[]>([]);
-    const [loading, setLoading] = useState(false);
+    const [loading, setLoading] = useState(true);
+    const [uploading, setUploading] = useState(false);
+
     const fetchApiUploads = async () => {
         setLoading(true);
         const data = await ApiEndpoints.v1.uploads.list();
@@ -65,7 +81,7 @@ function ImageModal({
             toast({
                 variant: "error",
                 message: data.error.message,
-                description: "Error al cargar las imagenes",
+                description: "Error al cargar las imágenes",
             })
         } else {
             setUploads(data.value);
@@ -73,13 +89,44 @@ function ImageModal({
     };
 
     useEffect(() => {
-        fetchApiUploads();
-    }, []);
+        let cancelled = false;
+
+        const fetchInitialUploads = async () => {
+            const data = await ApiEndpoints.v1.uploads.list();
+            if (cancelled) return;
+            setLoading(false);
+            if (!data.isSuccess) {
+                toast({
+                    variant: "error",
+                    message: data.error.message,
+                    description: "Error al cargar las imágenes",
+                });
+            } else {
+                setUploads(data.value);
+            }
+        };
+
+        void fetchInitialUploads();
+        return () => {
+            cancelled = true;
+        };
+    }, [toast]);
 
     const handleFiles = async (files: FileList | null) => {
         if (!files || files.length === 0) return;
         const file = files[0];
+        if (!file.type.startsWith("image/")) {
+            toast({
+                variant: "warning",
+                message: "Archivo no compatible",
+                description: "Selecciona una imagen (JPG, PNG, WebP…).",
+            });
+            return;
+        }
+
+        setUploading(true);
         const uploadResult = await ApiEndpoints.v1.uploads.new(file);
+        setUploading(false);
         if (!uploadResult.isSuccess) {
             toast({
                 variant: "error",
@@ -115,71 +162,98 @@ function ImageModal({
         handleFiles(e.dataTransfer.files);
     };
 
-    const handleClick = () => {
-        fileInputRef.current?.click();
-    };
-
-    const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        handleFiles(e.target.files);
-    };
-
     return (
-        <Modal onClose={onClose} showModal={showModal} className="">
-            <div className="p-2">
-                <div className="pb-2 border-b border-border-light mb-3">
-                    {loading
-                        ? (
-                            <LoadingSpinner className="mx-auto" />
-                        ) : (
-
-                            <div
-                                onDragOver={handleDragOver}
-                                onDragLeave={handleDragLeave}
-                                onDrop={handleDrop}
-                                onClick={handleClick}
-                                className={`border-dashed border-2 p-4 cursor-pointer transition-colors duration-200 ${isDragging
-                                    ? "border-blue-400 bg-blue-50"
-                                    : "border-stone-300 hover:border-stone-400 hover:bg-stone-50"
-                                    }`}
-                            >
-                                <h2 className="text-lg font-semibold uppercase text-stone-400 text-center pb-4">
-                                    {isDragging ? "Suelta el archivo aquí" : "Subir archivo"}
-                                </h2>
-                                <UploadIcon
-                                    size="64"
-                                    color={isDragging ? "#60a5fa" : "gray"}
-                                    className="mx-auto transition-colors duration-200"
-                                />
-                                <p className="text-center text-sm text-stone-400 mt-2">
-                                    Arrastra un archivo o haz clic para seleccionar
-                                </p>
-                                <input
-                                    ref={fileInputRef}
-                                    type="file"
-                                    className="hidden"
-                                    onChange={handleInputChange}
-                                />
-                            </div>
-                        )}
+        <Modal onClose={onClose} showModal={showModal} size="lg">
+            <div className="space-y-5 p-4 sm:p-5">
+                <div>
+                    <h2 className="text-lg font-semibold text-foreground">Seleccionar imagen</h2>
+                    <p className="mt-0.5 text-sm text-muted">
+                        Sube un archivo nuevo o elige uno de la galería.
+                    </p>
                 </div>
-                <div className="grid gap-4">
-                    <p className="text-lg text-stone-500 text-center">Seleccionar archivo</p>
-                    <div className="grid grid-cols-5 lg:grid-cols-10">
-                        {uploads.map((item) => (
-                            <div
-                                key={item.id}
-                                className="bg-stone-300 m-1 cursor-pointer hover:opacity-80 transition-opacity"
-                                onClick={() => onPickImage(item.id)}
-                            // onClick={() => console.log(onPickImage)}
-                            >
-                                <img
-                                    src={`/api/v1/uploads/${item.id}`}
-                                    alt=""
-                                    className="w-32 h-32 object-cover border border-3 border-stone-600/30 rounded-sm"
-                                />
-                            </div>
-                        ))}
-                    </div>
+
+                <div
+                    onDragOver={handleDragOver}
+                    onDragLeave={handleDragLeave}
+                    onDrop={handleDrop}
+                    onClick={() => fileInputRef.current?.click()}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(event) => {
+                        if (event.key === "Enter" || event.key === " ") {
+                            event.preventDefault();
+                            fileInputRef.current?.click();
+                        }
+                    }}
+                    className={cn(
+                        "relative cursor-pointer rounded-xl border-2 border-dashed p-6 text-center transition-colors",
+                        isDragging
+                            ? "border-primary bg-primary-soft"
+                            : "border-border hover:border-border-strong hover:bg-surface-muted/60",
+                    )}
+                >
+                    {uploading ? (
+                        <div className="flex flex-col items-center gap-2 py-3 text-muted">
+                            <Spinner size="md" className="text-primary" />
+                            <p className="text-sm">Subiendo imagen…</p>
+                        </div>
+                    ) : (
+                        <>
+                            <UploadIcon
+                                size={40}
+                                className={cn("mx-auto", isDragging ? "text-primary" : "text-subtle")}
+                            />
+                            <p className="mt-2 text-sm font-medium text-foreground">
+                                {isDragging ? "Suelta el archivo aquí" : "Subir archivo"}
+                            </p>
+                            <p className="mt-0.5 text-xs text-muted">
+                                Arrastra una imagen o haz clic para seleccionar
+                            </p>
+                        </>
+                    )}
+                    <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => handleFiles(e.target.files)}
+                    />
+                </div>
+
+                <div className="space-y-3">
+                    <p className="text-xs font-semibold uppercase tracking-[0.14em] text-subtle">
+                        Galería
+                    </p>
+                    {loading ? (
+                        <GallerySkeleton count={10} />
+                    ) : uploads.length === 0 ? (
+                        <EmptyState
+                            icon={<ImageIcon size={22} />}
+                            title="Todavía no hay imágenes"
+                            description="Sube la primera imagen para usarla en tus publicaciones."
+                            className="py-8"
+                        />
+                    ) : (
+                        <div className="scrollbar-thin grid max-h-[45vh] grid-cols-3 gap-2 overflow-y-auto pr-1 sm:grid-cols-4 md:grid-cols-5">
+                            {uploads.map((item) => (
+                                <button
+                                    key={String(item.id)}
+                                    type="button"
+                                    onClick={() => onPickImage(item.id)}
+                                    className="group relative aspect-square overflow-hidden rounded-lg border border-border bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                    aria-label={`Seleccionar imagen ${item.id}`}
+                                >
+                                    <img
+                                        src={`/api/v1/uploads/${item.id}`}
+                                        alt=""
+                                        loading="lazy"
+                                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                                    />
+                                    <span className="absolute inset-0 bg-primary/0 transition-colors group-hover:bg-primary/15" />
+                                </button>
+                            ))}
+                        </div>
+                    )}
                 </div>
             </div>
         </Modal>
@@ -203,39 +277,29 @@ export function InmuebleForm({
     // Las keywords se editan como texto separado por comas y se parsean al guardar.
     const [keywordsInput, setKeywordsInput] = useState((inmuebleData.keywords ?? []).join(", "));
     const [showImagePickModal, setShowImagePickModal] = useState(false);
-    // const [imageIndex, setImageIndex] = useState<number | bigint | null>(null);
-    const [imagePickCallback, setImagePickCallback] = useState<{ (id: number | bigint): void }>(() => console.log);
+    const [imagePickCallback, setImagePickCallback] = useState<{ (id: number | bigint): void }>(() => () => { });
     const { toast } = useToast();
 
     const pickPortadaImg = () => {
-        // update image pick callback
         setImagePickCallback(() => (id: number | bigint) => {
-            // update portada img
-            setForm((prev) => {
-                return {
-                    ...prev,
-                    publicacion: {
-                        ...prev.publicacion,
-                        portada: id,
-                    },
-                };
-            });
-
-            // close modal
+            setForm((prev) => ({
+                ...prev,
+                publicacion: {
+                    ...prev.publicacion,
+                    portada: id,
+                },
+            }));
             setShowImagePickModal(false);
         });
 
-        // open modal
         setShowImagePickModal(true);
     };
 
     const pickCarruselImg = (index: number) => {
-        // update image pick callback
         setImagePickCallback(() => (id: number | bigint) => {
-            // update carrusel img at index
             setForm((prev) => {
                 const carrusel = [...prev.publicacion.carrusel];
-                carrusel[index] = { ...carrusel[index], ["imagen_id"]: id, };
+                carrusel[index] = { ...carrusel[index], imagen_id: id };
                 return {
                     ...prev,
                     publicacion: {
@@ -245,11 +309,9 @@ export function InmuebleForm({
                 };
             });
 
-            // close modal
             setShowImagePickModal(false);
         });
 
-        // open modal
         setShowImagePickModal(true);
     };
 
@@ -270,7 +332,6 @@ export function InmuebleForm({
             }
 
             const validationResult = parseFn(e.target.value);
-            console.log(validationResult);
             if (validationResult.isSuccess) {
                 setForm((prev) => ({ ...prev, [key]: validationResult.value }));
             }
@@ -380,14 +441,16 @@ export function InmuebleForm({
     }
 
     const handleGuardar = () => {
-        const cleaned = { ...form, keywords: parseKeywordsInput(keywordsInput) };
-        for (const key of Object.keys(cleaned) as (keyof typeof cleaned)[]) {
-            if (cleaned[key] === null) (cleaned as any)[key] = undefined;
+        const cleaned: InmuebleFormState & Record<string, unknown> = {
+            ...form,
+            keywords: parseKeywordsInput(keywordsInput),
+        };
+        for (const key of Object.keys(cleaned)) {
+            if (cleaned[key] === null) cleaned[key] = undefined;
         }
         const result = inmuebleInputSchema.safeParse(cleaned);
         if (!result.success) {
             const errors = validarInmueble(cleaned);
-            console.warn("Errores de validación:", errors);
             for (const key in errors) {
                 const msg = errors[key as keyof typeof errors] || "";
                 toast({
@@ -409,36 +472,38 @@ export function InmuebleForm({
 
     return (
         <>
-            <div className={`p-4 bg-white border border-border-light rounded-lg shadow-sm ${className}`} >
-                <p className="text-lg font-medium text-text mb-5">{formTitle}</p>
+            <Card className={cn("p-5 sm:p-6", className)}>
+                <div className="mb-6">
+                    <h2 className="font-display text-xl font-semibold tracking-tight text-foreground">
+                        {formTitle}
+                    </h2>
+                    <p className="mt-1 text-sm text-muted">
+                        Completa la información del inmueble. Los campos marcados como opcionales
+                        pueden dejarse vacíos.
+                    </p>
+                </div>
 
-                <div className="flex flex-col gap-5">
+                <div className="flex flex-col gap-7">
                     {/* Información general */}
-                    <section>
-                        <p className="text-[11px] font-medium uppercase tracking-widest text-text-tertiary pb-2 border-b border-stone-100 mb-3">
-                            Información general
-                        </p>
-                        <div className="grid grid-cols-2 gap-3">
+                    <FormSection title="Información general">
+                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                             <Field label="Tipo">
-                                <select value={form.tipo} onChange={set("tipo")} className={selectCls}>
+                                <Select value={form.tipo} onChange={set("tipo")}>
                                     {TIPOS.map((t) => <option key={t} value={t}>{t}</option>)}
-                                </select>
+                                </Select>
                             </Field>
                             <Field label="Contrato">
-                                <select value={form.contrato} onChange={set("contrato")} className={selectCls}>
+                                <Select value={form.contrato} onChange={set("contrato")}>
                                     <option value="venta">venta</option>
                                     <option value="renta">renta</option>
-                                </select>
+                                </Select>
                             </Field>
                         </div>
-                    </section>
+                    </FormSection>
 
                     {/* Características */}
-                    <section>
-                        <p className="text-[11px] font-medium uppercase tracking-widest text-text-tertiary pb-2 border-b border-border-light mb-3">
-                            Características
-                        </p>
-                        <div className="grid grid-cols-2 gap-3">
+                    <FormSection title="Características">
+                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                             <Field label="Área (m²)">
                                 <NumericInput
                                     value={form.area00 / 100}
@@ -454,304 +519,260 @@ export function InmuebleForm({
                                 />
                             </Field>
                         </div>
-                    </section>
+                    </FormSection>
 
                     {/* Ubicación */}
-                    <section>
-                        <p className="text-[11px] font-medium uppercase tracking-widest text-text-tertiary pb-2 border-b border-border-light mb-3">
-                            Ubicación
-                        </p>
-                        <div className="flex flex-col gap-3">
-                            <div className="grid grid-cols-2 gap-3">
+                    <FormSection title="Ubicación">
+                        <div className="flex flex-col gap-4">
+                            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                 <Field label="Estado">
-                                    <input type="text" placeholder="Ej. Oaxaca" value={form.estado} onChange={set("estado")} className={inputCls} />
+                                    <Input type="text" placeholder="Ej. Oaxaca" value={form.estado} onChange={set("estado")} />
                                 </Field>
                                 <Field label="Municipio">
-                                    <input type="text" placeholder="Ej. Oaxaca de Juárez" value={form.municipio} onChange={set("municipio")} className={inputCls} />
+                                    <Input type="text" placeholder="Ej. Oaxaca de Juárez" value={form.municipio} onChange={set("municipio")} />
                                 </Field>
                             </div>
-                            <div className="grid grid-cols-3 gap-3">
+                            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                                 <Field label="Código postal">
-                                    <input type="text" placeholder="00000" maxLength={5} value={form.codigo_postal} onChange={set("codigo_postal")} className={inputCls} />
+                                    <Input type="text" placeholder="00000" maxLength={5} value={form.codigo_postal} onChange={set("codigo_postal")} />
                                 </Field>
-                                <div className="col-span-2">
-                                    <Field label="Asentamiento">
-                                        <input type="text" placeholder="Nombre del asentamiento" value={form.asentamiento} onChange={set("asentamiento")} className={inputCls} />
-                                    </Field>
-                                </div>
+                                <Field label="Asentamiento" className="sm:col-span-2">
+                                    <Input type="text" placeholder="Nombre del asentamiento" value={form.asentamiento} onChange={set("asentamiento")} />
+                                </Field>
                             </div>
-                            <div className="grid grid-cols-2 gap-3">
+                            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                                 <Field label="Tipo de asentamiento">
-                                    <select value={form.tipo_asentamiento} onChange={set("tipo_asentamiento")} className={selectCls}>
+                                    <Select value={form.tipo_asentamiento} onChange={set("tipo_asentamiento")}>
                                         <option value="">Selecciona</option>
                                         {TIPOS_ASENTAMIENTO.map((t) => <option key={t} value={t}>{t}</option>)}
-                                    </select>
+                                    </Select>
                                 </Field>
-                                <div className="grid grid-cols-2 gap-3">
-                                    <Field label="Núm. exterior">
-                                        <input type="text" placeholder="Ej. 14" value={form.num_exterior} onChange={set("num_exterior")} className={inputCls} />
-                                    </Field>
-                                    <Field label="Núm. interior">
-                                        <input type="text" placeholder="Opcional" value={form.num_interior ?? ""} onChange={set("num_interior")} className={inputCls} />
-                                    </Field>
-                                </div>
+                                <Field label="Núm. exterior">
+                                    <Input type="text" placeholder="Ej. 14" value={form.num_exterior} onChange={set("num_exterior")} />
+                                </Field>
+                                <Field label="Núm. interior">
+                                    <Input type="text" placeholder="Opcional" value={form.num_interior ?? ""} onChange={set("num_interior")} />
+                                </Field>
                             </div>
                         </div>
-                    </section>
+                    </FormSection>
 
                     {/* Fields de "casa" y "terreno" */}
-                    <>
-                        {form.tipo === "casa"
-                            ? (
-                                <section>
-                                    <p className="text-[11px] font-medium uppercase tracking-widest text-text-tertiary pb-2 border-b border-border-light mb-3">
-                                        Datos de la casa
-                                    </p>
-                                    <div className="flex flex-col gap-3">
-                                        <div className="grid grid-cols-3 gap-3">
-                                            <Field label="Metros Construidos">
-                                                <NumericInput
-                                                    value={form.metros_construidos00 != null ? form.metros_construidos00 / 100 : null}
-                                                    onChange={setDecimal("metros_construidos00", undefined)}
-                                                    placeholder="0"
-                                                />
-                                            </Field>
-                                            <Field label="Núm. áreas">
-                                                <input type="number" step={1} min={0} placeholder="0" value={form.num_areas || ""} onChange={set("num_areas", validationInteger)} className={inputCls} />
-                                            </Field>
-                                            <Field label="Núm. recámaras">
-                                                <input type="number" step={1} min={0} placeholder="0" value={form.num_recamaras || ""} onChange={set("num_recamaras", validationInteger)} className={inputCls} />
-                                            </Field>
-                                            <Field label="Núm. baños">
-                                                <input type="number" step={1} min={0} placeholder="0" value={form.num_banos || ""} onChange={set("num_banos", validationInteger)} className={inputCls} />
-                                            </Field>
-                                            <Field label="Núm. cocheras">
-                                                <input type="number" step={1} min={0} placeholder="0" value={form.num_cocheras || ""} onChange={set("num_cocheras", validationInteger)} className={inputCls} />
-                                            </Field>
-                                            <Field label="Núm. piscinas">
-                                                <input type="number" step={1} min={0} placeholder="0" value={form.num_piscinas || ""} onChange={set("num_piscinas", validationInteger)} className={inputCls} />
-                                            </Field>
-                                        </div>
-                                    </div>
-                                </section>
-                            ) : form.tipo === "terreno"
-                                ? (
-                                    <section>
-                                        <p className="text-[11px] font-medium uppercase tracking-widest text-text-tertiary pb-2 border-b border-border-light mb-3">
-                                            Datos del terreno
-                                        </p>
-                                        <div className="flex flex-col gap-3">
-                                            <div className="grid grid-cols-3 gap-3">
-                                                <Field label="Régimen de propiedad">
-                                                    <input type="text" placeholder="Ej. Privada" value={form.regimen_propiedad || ""} onChange={set("regimen_propiedad")} className={inputCls} />
-                                                </Field>
-                                                <Field label="Uso del suelo">
-                                                    <input type="text" placeholder="Ej. Habitacional" value={form.uso_suelo || ""} onChange={set("uso_suelo")} className={inputCls} />
-                                                </Field>
-                                                <Field label="Metros de frente">
-                                                    <NumericInput
-                                                        value={form.metros_frente00 != null ? form.metros_frente00 / 100 : null}
-                                                        onChange={setDecimal("metros_frente00", undefined)}
-                                                        placeholder="0"
-                                                    />
-                                                </Field>
-                                                <Field label="Metros de fondo">
-                                                    <NumericInput
-                                                        value={form.metros_fondo00 != null ? form.metros_fondo00 / 100 : null}
-                                                        onChange={setDecimal("metros_fondo00", undefined)}
-                                                        placeholder="0"
-                                                    />
-                                                </Field>
-                                            </div>
-                                        </div>
-                                    </section>
-                                ) : (
-                                    <></>
-                                )
-                        }
-                    </>
-
-                    <section>
-                        <div className="my-4">
-                            <p className="text-[11px] font-medium uppercase tracking-widest text-text-tertiary pb-2 border-b border-border-light mb-3">
-                                Publicación
-                            </p>
-                            <div className="grid grid-cols-3 gap-3">
-                                <Field label="titulo">
-                                    <input type="text" placeholder={"Propiedad a la venta"} value={form.publicacion.titulo || ""} onChange={setPublicacion("titulo")} className={inputCls} />
-                                </Field>
-                                <Field label="descripcion" className="col-span-2">
-                                    <textarea
-                                        id="comentarios" name="comentarios"
-                                        cols={80} rows={4}
-                                        className='border rounded-md border-border-light'
-                                        value={form.publicacion.descripcion}
-                                        onChange={setPublicacion("descripcion")}
-                                    >
-                                    </textarea>
-                                </Field>
-
-                                <Field label="Keywords de búsqueda" className="col-span-3">
-                                    <input
-                                        type="text"
-                                        placeholder={"p.ej. piscina, jardín, cerca de escuela (separadas por comas)"}
-                                        value={keywordsInput}
-                                        onChange={(e) => setKeywordsInput(e.target.value)}
-                                        className={inputCls}
+                    {form.tipo === "casa" ? (
+                        <FormSection title="Datos de la casa">
+                            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                                <Field label="Metros construidos">
+                                    <NumericInput
+                                        value={form.metros_construidos00 != null ? form.metros_construidos00 / 100 : null}
+                                        onChange={setDecimal("metros_construidos00", undefined)}
+                                        placeholder="0"
                                     />
                                 </Field>
+                                <Field label="Núm. áreas">
+                                    <Input type="number" step={1} min={0} placeholder="0" value={form.num_areas || ""} onChange={set("num_areas", validationInteger)} />
+                                </Field>
+                                <Field label="Núm. recámaras">
+                                    <Input type="number" step={1} min={0} placeholder="0" value={form.num_recamaras || ""} onChange={set("num_recamaras", validationInteger)} />
+                                </Field>
+                                <Field label="Núm. baños">
+                                    <Input type="number" step={1} min={0} placeholder="0" value={form.num_banos || ""} onChange={set("num_banos", validationInteger)} />
+                                </Field>
+                                <Field label="Núm. cocheras">
+                                    <Input type="number" step={1} min={0} placeholder="0" value={form.num_cocheras || ""} onChange={set("num_cocheras", validationInteger)} />
+                                </Field>
+                                <Field label="Núm. piscinas">
+                                    <Input type="number" step={1} min={0} placeholder="0" value={form.num_piscinas || ""} onChange={set("num_piscinas", validationInteger)} />
+                                </Field>
+                            </div>
+                        </FormSection>
+                    ) : form.tipo === "terreno" ? (
+                        <FormSection title="Datos del terreno">
+                            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                                <Field label="Régimen de propiedad">
+                                    <Input type="text" placeholder="Ej. Privada" value={form.regimen_propiedad || ""} onChange={set("regimen_propiedad")} />
+                                </Field>
+                                <Field label="Uso del suelo">
+                                    <Input type="text" placeholder="Ej. Habitacional" value={form.uso_suelo || ""} onChange={set("uso_suelo")} />
+                                </Field>
+                                <Field label="Metros de frente">
+                                    <NumericInput
+                                        value={form.metros_frente00 != null ? form.metros_frente00 / 100 : null}
+                                        onChange={setDecimal("metros_frente00", undefined)}
+                                        placeholder="0"
+                                    />
+                                </Field>
+                                <Field label="Metros de fondo">
+                                    <NumericInput
+                                        value={form.metros_fondo00 != null ? form.metros_fondo00 / 100 : null}
+                                        onChange={setDecimal("metros_fondo00", undefined)}
+                                        placeholder="0"
+                                    />
+                                </Field>
+                            </div>
+                        </FormSection>
+                    ) : null}
 
-                                {form.publicacion.portada
-                                    ? (
-                                        <>
-                                            <Field label="Portada" className="col-span-2">
-                                                <div
-                                                    className="bg-stone-300 m-1 cursor-pointer hover:opacity-80 transition-opacity"
-                                                    onClick={pickPortadaImg}
-                                                >
-                                                    <img
-                                                        src={`/api/v1/uploads/${form.publicacion.portada}`}
-                                                        alt=""
-                                                        className="w-full object-cover border border-3 border-stone-600/30 rounded-sm"
-                                                    />
-                                                </div>
-                                            </Field>
-                                            <Field label="Eliminar" className="col-span-1">
-                                                <button onClick={() => {
-                                                    setForm((prev) => {
-                                                        return {
-                                                            ...prev,
-                                                            publicacion: {
-                                                                ...prev.publicacion,
-                                                                portada: 0,
-                                                            },
-                                                        };
-                                                    });
-                                                }} >
-                                                    <XIcon color="red" />
-                                                </button>
-                                            </Field>
-                                        </>
-                                    ) : (
-                                        <Field label="Portada" className="col-span-3">
+                    <FormSection title="Publicación">
+                        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+                            <Field label="Título">
+                                <Input type="text" placeholder="Propiedad a la venta" value={form.publicacion.titulo || ""} onChange={setPublicacion("titulo")} />
+                            </Field>
+                            <Field label="Descripción" className="lg:col-span-2">
+                                <Textarea
+                                    value={form.publicacion.descripcion}
+                                    onChange={setPublicacion("descripcion")}
+                                    placeholder="Describe los puntos más atractivos de la propiedad…"
+                                />
+                            </Field>
+
+                            <Field label="Keywords de búsqueda" className="lg:col-span-3">
+                                <Input
+                                    type="text"
+                                    placeholder="p.ej. piscina, jardín, cerca de escuela (separadas por comas)"
+                                    value={keywordsInput}
+                                    onChange={(e) => setKeywordsInput(e.target.value)}
+                                />
+                            </Field>
+
+                            <div className="lg:col-span-2">
+                                <Field label="Portada">
+                                    {form.publicacion.portada ? (
+                                        <div className="flex items-start gap-3">
                                             <button
-                                                className="px-6 py-2 text-sm font-medium bg-background-dark text-text-inverse rounded-lg hover:opacity-80 active:scale-[0.98] transition-all"
+                                                type="button"
                                                 onClick={pickPortadaImg}
+                                                className="group relative size-28 overflow-hidden rounded-lg border border-border bg-surface-muted"
                                             >
-                                                Seleccionar imagen
+                                                <img
+                                                    src={`/api/v1/uploads/${form.publicacion.portada}`}
+                                                    alt="Portada del inmueble"
+                                                    className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                                                />
+                                                <span className="absolute inset-0 bg-primary/0 transition-colors group-hover:bg-primary/15" />
                                             </button>
-                                        </Field>
-                                    )
-                                }
+                                            <Button
+                                                variant="ghostDanger"
+                                                size="icon"
+                                                onClick={() => {
+                                                    setForm((prev) => ({
+                                                        ...prev,
+                                                        publicacion: {
+                                                            ...prev.publicacion,
+                                                            portada: 0,
+                                                        },
+                                                    }));
+                                                }}
+                                                aria-label="Quitar portada"
+                                            >
+                                                <XIcon size={18} />
+                                            </Button>
+                                        </div>
+                                    ) : (
+                                        <Button
+                                            variant="outline"
+                                            leftIcon={<ImageIcon size={17} />}
+                                            onClick={pickPortadaImg}
+                                        >
+                                            Seleccionar imagen
+                                        </Button>
+                                    )}
+                                </Field>
                             </div>
                         </div>
+                    </FormSection>
 
-                        <div className="my-4">
-                            <p className="text-[11px] font-medium uppercase tracking-widest text-text-tertiary pb-2 border-b border-border-light mb-3">
-                                Imágenes
-                            </p>
-                            <div className="grid grid-cols-1 gap-3">
-                                {form.publicacion.carrusel.map((item, index) => (
-                                    <div key={index} className="flex items-start space-x-4">
-                                        <Field label="Archivo">
-                                            {item.imagen_id
-                                                ? (
-                                                    <div
-                                                        className="bg-stone-300 m-1 cursor-pointer hover:opacity-80 transition-opacity"
-                                                        onClick={() => pickCarruselImg(index)}
-                                                    >
-                                                        <img
-                                                            src={`/api/v1/uploads/${item.imagen_id}`}
-                                                            alt=""
-                                                            className="w-32 h-32 object-cover border border-3 border-stone-600/30 rounded-sm"
-                                                        />
-                                                    </div>
-                                                ) : (
-                                                    <button
-                                                        className="px-6 py-2 text-sm font-medium bg-background-dark text-text-inverse rounded-lg hover:opacity-80 active:scale-[0.98] transition-all"
-                                                        onClick={() => pickCarruselImg(index)}
-                                                    >
-                                                        Seleccionar imagen
-                                                    </button>
-                                                )
-                                            }
-                                        </Field>
-                                        <Field label="Descripción" >
-                                            <textarea
-                                                id={`imagenes-caption-${index}`} name={`imagenes-caption-${index}`}
-                                                cols={40} rows={4}
-                                                className='border rounded-md border-stone-200'
-                                                value={item.caption}
-                                                onChange={setCarruselImagen(index, "caption")}
+                    <FormSection title="Galería del inmueble">
+                        <div className="space-y-3">
+                            {form.publicacion.carrusel.map((item, index) => (
+                                <div
+                                    key={index}
+                                    className="flex flex-col gap-3 rounded-lg border border-border bg-surface-muted/40 p-3 sm:flex-row sm:items-start"
+                                >
+                                    <Field label={`Imagen ${index + 1}`} className="sm:w-36 sm:shrink-0">
+                                        {item.imagen_id ? (
+                                            <button
+                                                type="button"
+                                                onClick={() => pickCarruselImg(index)}
+                                                className="group relative size-28 overflow-hidden rounded-lg border border-border bg-surface-muted"
                                             >
-                                            </textarea>
-                                        </Field>
-                                        <Field label="Eliminar">
-                                            <button onClick={() => deleteCarruselImagen(index)} >
-                                                <XIcon color="red" />
+                                                <img
+                                                    src={`/api/v1/uploads/${item.imagen_id}`}
+                                                    alt=""
+                                                    className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                                                />
+                                                <span className="absolute inset-0 bg-primary/0 transition-colors group-hover:bg-primary/15" />
                                             </button>
-                                        </Field>
+                                        ) : (
+                                            <Button
+                                                variant="outline"
+                                                size="sm"
+                                                leftIcon={<ImageIcon size={15} />}
+                                                onClick={() => pickCarruselImg(index)}
+                                            >
+                                                Seleccionar
+                                            </Button>
+                                        )}
+                                    </Field>
+                                    <Field label="Descripción" className="flex-1">
+                                        <Textarea
+                                            rows={3}
+                                            value={item.caption}
+                                            onChange={setCarruselImagen(index, "caption")}
+                                            placeholder="Texto que acompaña a la imagen…"
+                                        />
+                                    </Field>
+                                    <div className="self-end sm:self-start sm:pt-6">
+                                        <Button
+                                            variant="ghostDanger"
+                                            size="icon"
+                                            onClick={() => deleteCarruselImagen(index)}
+                                            aria-label={`Eliminar imagen ${index + 1}`}
+                                        >
+                                            <XIcon size={18} />
+                                        </Button>
                                     </div>
-                                ))}
-                                <div className="flex items-start space-x-4">
-                                    <button
-                                        onClick={pushCarruselImagen}
-                                        className="flex items-start gap-4 px-6 py-2 text-sm font-medium bg-background-dark text-text-inverse rounded-lg hover:opacity-80 active:scale-[0.98] transition-all"
-                                    >
-                                        <PlusSignIcon /> agregar imagen
-                                    </button>
                                 </div>
-                            </div>
+                            ))}
+                            <Button
+                                variant="secondary"
+                                leftIcon={<PlusSignIcon size={17} />}
+                                onClick={pushCarruselImagen}
+                            >
+                                Agregar imagen
+                            </Button>
                         </div>
-                    </section >
-                </div >
+                    </FormSection>
 
-                <div className="my-4">
-                    <p className="text-[11px] font-medium uppercase tracking-widest text-stone-400 pb-2 border-b border-stone-100 mb-3">
-                        Contacto
-                    </p>
-                    <div className="grid grid-cols-3 gap-3">
-                        <Field label="Nombre">
-                            <input type="text" placeholder="" value={form.publicacion.contacto.nombre || ""} onChange={setContacto("nombre")} className={inputCls} />
-                        </Field>
-                        <Field label="Email">
-                            <input type="email" placeholder="" value={form.publicacion.contacto.email || ""} onChange={setContacto("email")} className={inputCls} />
-                        </Field>
-                        <Field label="Teléfono">
-                            <input type="textu" placeholder="" value={form.publicacion.contacto.telefono || ""} onChange={setContacto("telefono")} className={inputCls} />
-                        </Field>
-                    </div>
+                    <FormSection title="Contacto">
+                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                            <Field label="Nombre">
+                                <Input type="text" placeholder="" value={form.publicacion.contacto.nombre || ""} onChange={setContacto("nombre")} />
+                            </Field>
+                            <Field label="Email">
+                                <Input type="email" placeholder="" value={form.publicacion.contacto.email || ""} onChange={setContacto("email")} />
+                            </Field>
+                            <Field label="Teléfono">
+                                <Input type="tel" placeholder="" value={form.publicacion.contacto.telefono || ""} onChange={setContacto("telefono")} />
+                            </Field>
+                        </div>
+                    </FormSection>
                 </div>
 
-                {/* Acciones */}
-                < div className="flex justify-end gap-2 mt-5 pt-4 border-t border-stone-100" >
-                    <button onClick={handleCancel} className="px-6 py-2 text-sm text-stone-500 border border-stone-200 rounded-lg hover:bg-stone-50 transition-colors">
+                <div className="mt-7 flex flex-col-reverse gap-2 border-t border-border pt-4 sm:flex-row sm:justify-end">
+                    <Button variant="secondary" onClick={handleCancel}>
                         Cancelar
-                    </button>
-                    <button onClick={handleGuardar} className="px-6 py-2 text-sm font-medium bg-background-dark text-text-inverse rounded-lg hover:opacity-80 active:scale-[0.98] transition-all">
-                        Guardar
-                    </button>
-                </div >
-            </div >
+                    </Button>
+                    <Button onClick={handleGuardar}>
+                        Guardar inmueble
+                    </Button>
+                </div>
+            </Card>
 
             <ImageModal
                 onClose={() => setShowImagePickModal(false)}
                 onPickImage={imagePickCallback}
-                // onUploadImage={ }
                 showModal={showImagePickModal}
             />
         </>
     );
 }
-
-function Field({ label, children, className }: { label: string, children: React.ReactNode, className?: string }) {
-    return (
-        <div className={`flex flex-col gap-1 ${className}`}>
-            <label className="text-xs text-stone-400">{label}</label>
-            {children}
-        </div>
-    );
-}
-
-const inputCls = "h-9 px-3 text-sm border border-stone-200 rounded-lg bg-white text-text outline-none focus:border-stone-400 focus:ring-2 focus:ring-stone-100 transition-all";
-const selectCls = inputCls;

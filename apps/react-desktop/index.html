@@ -4,8 +4,33 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/vite.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta http-equiv="Content-Type" content="text/html;charset=UTF-8">
-    <title>react-desktop</title>
+    <meta name="theme-color" content="#152244" />
+    <meta
+      name="description"
+      content="Home Asesores Inmobiliarios: encuentra casas y terrenos en venta y renta."
+    />
+    <title>Home Asesores Inmobiliarios</title>
+    <script>
+      // Aplica el tema antes del primer paint para evitar el destello claro.
+      (function () {
+        try {
+          // El tema oscuro es exclusivo del dashboard. La web pública siempre
+          // carga en claro, incluso si el dashboard quedó en oscuro.
+          var isDashboard =
+            location.pathname === "/dash" || location.pathname.indexOf("/dash/") === 0;
+          var stored = localStorage.getItem("home-af-theme");
+          var isDark =
+            isDashboard &&
+            (stored
+              ? stored === "dark"
+              : window.matchMedia("(prefers-color-scheme: dark)").matches);
+          if (isDark) document.documentElement.classList.add("dark");
+          document.documentElement.style.colorScheme = isDark ? "dark" : "light";
+        } catch (error) {
+          /* sin acceso a localStorage: se usa el tema claro */
+        }
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

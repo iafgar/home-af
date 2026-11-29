@@ -33,7 +33,7 @@ function RouteComponent() {
 
     return (
         <>
-            <Dashboard links={links}>
+            <Dashboard links={links} profile={profile}>
                 <Outlet />
             </Dashboard>
         </>

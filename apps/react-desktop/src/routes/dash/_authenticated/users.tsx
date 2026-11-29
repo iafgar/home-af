@@ -2,8 +2,15 @@ import { createFileRoute, redirect } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { ApiEndpoints } from '@/lib/api'
 import { formatDate } from '@/lib/utils'
-import { useToast } from '@/components/toast'
+import { useToast } from '@/lib/toast-context'
 import type { UserProfile, UserRole } from '@shared/schemas'
+import { PageHeader } from '@/components/ui/page-header'
+import { Card } from '@/components/ui/card'
+import { Badge } from '@/components/ui/badge'
+import { Select } from '@/components/ui/input'
+import { TableSkeleton } from '@/components/ui/skeleton'
+import { EmptyState } from '@/components/ui/empty-state'
+import { UsersIcon } from '@/components/icons'
 
 export const Route = createFileRoute('/dash/_authenticated/users')({
   // Segunda barrera (la primera es no mostrar el link en el sidebar): si un
@@ -50,62 +57,81 @@ function RouteComponent() {
   };
 
   return (
-    <div className="mx-auto max-w-4xl">
-      <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
-        <h2 className="text-base font-medium text-gray-900">Usuarios</h2>
-        <p className="mt-1 text-sm text-gray-500">
-          Cambiar el rol cierra las sesiones del usuario para que el cambio surta efecto de inmediato.
-        </p>
+    <div>
+      <PageHeader
+        eyebrow="Administración"
+        title="Usuarios"
+        description="Cambiar el rol cierra las sesiones del usuario para que el cambio surta efecto de inmediato."
+        actions={
+          !loading ? (
+            <Badge tone="neutral">
+              {users.length} {users.length === 1 ? "usuario" : "usuarios"}
+            </Badge>
+          ) : undefined
+        }
+      />
 
-        <div className="mt-4 overflow-x-auto">
-          {loading ? (
-            <p className="text-sm text-gray-500">Cargando usuarios…</p>
-          ) : users.length === 0 ? (
-            <p className="text-sm text-gray-500">No hay usuarios.</p>
-          ) : (
+      <Card>
+        {loading ? (
+          <div className="p-4">
+            <TableSkeleton rows={5} columns={4} className="border-0 shadow-none" />
+          </div>
+        ) : users.length === 0 ? (
+          <EmptyState
+            icon={<UsersIcon size={22} />}
+            title="No hay usuarios"
+            description="Cuando se registren usuarios aparecerán en esta lista."
+            className="border-0 bg-transparent"
+          />
+        ) : (
+          <div className="scrollbar-thin overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead>
-                <tr className="border-b border-gray-200 text-xs uppercase tracking-wide text-gray-400">
-                  <th className="py-3 pr-4 font-medium">Usuario</th>
-                  <th className="py-3 pr-4 font-medium">Correo</th>
-                  <th className="py-3 pr-4 font-medium">Rol</th>
-                  <th className="py-3 font-medium">Registrado</th>
+                <tr className="border-b border-border bg-surface-muted text-xs uppercase tracking-wide text-muted">
+                  <th className="px-5 py-3 font-semibold first:pl-5">Usuario</th>
+                  <th className="px-5 py-3 font-semibold">Correo</th>
+                  <th className="px-5 py-3 font-semibold">Rol</th>
+                  <th className="px-5 py-3 pr-5 font-semibold">Registrado</th>
                 </tr>
               </thead>
               <tbody>
                 {users.map((user) => {
                   const isSelf = String(user.id) === String(profile.id);
                   return (
-                    <tr key={String(user.id)} className="border-b border-gray-100 last:border-0">
-                      <td className="py-3 pr-4 text-gray-800">
-                        {user.username}
-                        {isSelf && (
-                          <span className="ml-2 rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-500">
-                            Tú
-                          </span>
-                        )}
+                    <tr
+                      key={String(user.id)}
+                      className="border-b border-border/70 transition-colors last:border-0 hover:bg-surface-muted/60"
+                    >
+                      <td className="px-5 py-3.5 text-foreground first:pl-5">
+                        <span className="inline-flex items-center gap-2">
+                          {user.username}
+                          {isSelf && <Badge tone="primary">Tú</Badge>}
+                        </span>
                       </td>
-                      <td className="py-3 pr-4 text-gray-600">{user.email}</td>
-                      <td className="py-3 pr-4">
-                        <select
-                          value={user.role}
-                          onChange={(e) => handleRoleChange(user, e.target.value as UserRole)}
-                          disabled={isSelf || savingId === user.id}
-                          className="rounded-lg border border-gray-200 px-2 py-1 text-sm outline-none transition focus:border-gray-400 disabled:opacity-50"
-                        >
-                          <option value="user">Usuario</option>
-                          <option value="admin">Administrador</option>
-                        </select>
+                      <td className="px-5 py-3.5 text-muted">{user.email}</td>
+                      <td className="px-5 py-3.5">
+                        <div className="w-40">
+                          <Select
+                            value={user.role}
+                            onChange={(e) => handleRoleChange(user, e.target.value as UserRole)}
+                            disabled={isSelf || savingId === user.id}
+                            className="h-9 text-sm"
+                            aria-label={`Rol de ${user.username}`}
+                          >
+                            <option value="user">Usuario</option>
+                            <option value="admin">Administrador</option>
+                          </Select>
+                        </div>
                       </td>
-                      <td className="py-3 text-gray-600">{formatDate(user.created_at, "s")}</td>
+                      <td className="px-5 py-3.5 pr-5 text-muted">{formatDate(user.created_at, "s")}</td>
                     </tr>
                   );
                 })}
               </tbody>
             </table>
-          )}
-        </div>
-      </div>
+          </div>
+        )}
+      </Card>
     </div>
   );
 }

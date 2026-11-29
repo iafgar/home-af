@@ -1,60 +1,104 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
+import { Link, useLocation } from "@tanstack/react-router";
+import homeLogo from "@/assets/logo.jpg";
+import { cn } from "@/lib/utils";
+import { MenuIcon, XIcon } from "./icons";
 
-export const Header = ({ logo, navItems }: { logo: ReactNode, navItems: { tag: string, href: string }[] }) => {
+export type NavItem = {
+    label: string;
+    to: "/" | "/buscador";
+    hash?: string;
+};
+
+export function Header({ navItems }: { navItems: NavItem[] }) {
     const [isMenuOpen, setIsMenuOpen] = useState(false);
+    const { pathname, hash } = useLocation();
+
+    const close = () => setIsMenuOpen(false);
+
+    // Los dos enlaces de la home comparten pathname: solo el que coincide con
+    // el hash actual debe verse activo.
+    const isActive = (item: NavItem) => {
+        if (item.to === "/buscador") return pathname === "/buscador";
+        const currentHash = hash.replace(/^#/, "");
+        // Sin hash explícito, la home está al inicio de la página.
+        if (item.hash === "banner" && currentHash === "") return pathname === "/";
+        return pathname === "/" && currentHash === item.hash;
+    };
 
     return (
-        <header className="flex items-center justify-between py-2 px-12 bg-background-dark shadow-md sticky md:static top-0 z-10">
-            {/* Logo */}
-            {logo}
-
-            {/* Navigation Links (Desktop) */}
-            <nav className="hidden md:flex space-x-6">
-                {navItems.map((item) => (
-                    <a
-                        key={item.tag}
-                        href={item.href}
-                        className="text-text-inverse hover:opacity-80 transition duration-50 md:text-lg lg:text-xl"
-                    >
-                        {item.tag}
-                    </a>
-                ))}
-            </nav>
-
-            {/* Mobile Menu Button */}
-            <div className="md:hidden">
-                <button
-                    onClick={() => setIsMenuOpen(!isMenuOpen)}
-                    className="text-text-inverse hover:text-accent focus:outline-none"
-                    aria-label="Toggle Menu"
+        <header className="sticky top-0 z-40 border-b border-sidebar-border bg-brand text-sidebar-foreground">
+            <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+                <Link
+                    to="/"
+                    className="flex shrink-0 items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+                    aria-label="Home Asesores Inmobiliarios — inicio"
                 >
-                    {/* Hamburger Icon */}
-                    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org">
-                        {isMenuOpen ? (
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                        ) : (
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16m-7 6h7" />
-                        )}
-                    </svg>
-                </button>
+                    <img
+                        src={homeLogo}
+                        alt=""
+                        className="h-11 w-auto rounded-md ring-1 ring-white/10"
+                    />
+                </Link>
+
+                <nav className="hidden items-center gap-1 md:flex" aria-label="Navegación principal">
+                    {navItems.map((item) => (
+                        <Link
+                            key={item.label}
+                            to={item.to}
+                            hash={item.hash}
+                            aria-current={isActive(item) ? "page" : undefined}
+                            className={cn(
+                                "rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                                isActive(item)
+                                    ? "bg-sidebar-active text-sidebar-foreground"
+                                    : "text-sidebar-muted hover:bg-sidebar-hover hover:text-sidebar-foreground",
+                            )}
+                        >
+                            {item.label}
+                        </Link>
+                    ))}
+                </nav>
+
+                <div className="flex items-center gap-1.5">
+                    <button
+                        type="button"
+                        onClick={() => setIsMenuOpen((open) => !open)}
+                        className="inline-flex size-9 items-center justify-center rounded-lg text-sidebar-muted transition-colors hover:bg-sidebar-hover hover:text-sidebar-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 md:hidden"
+                        aria-label={isMenuOpen ? "Cerrar menú" : "Abrir menú"}
+                        aria-expanded={isMenuOpen}
+                    >
+                        {isMenuOpen ? <XIcon size={22} /> : <MenuIcon size={22} />}
+                    </button>
+                </div>
             </div>
 
-            {/* Mobile Dropdown Menu (Conditional Rendering) */}
             {isMenuOpen && (
-                <div className="absolute top-full left-0 right-0 bg-primary shadow-lg md:hidden">
-                    <nav className="flex flex-col p-4 space-y-4">
+                <div className="animate-fade-in border-t border-sidebar-border bg-brand md:hidden">
+                    <nav
+                        className="mx-auto flex max-w-7xl flex-col gap-1 px-4 py-3"
+                        aria-label="Navegación móvil"
+                    >
                         {navItems.map((item) => (
-                            <a
-                                key={item.tag}
-                                href={item.href}
-                                className="block text-text-inverse hover:opacity-80 transition duration-50"
+                            <Link
+                                key={item.label}
+                                to={item.to}
+                                hash={item.hash}
+                                onClick={close}
+                                aria-current={isActive(item) ? "page" : undefined}
+                                className={cn(
+                                    "rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
+                                    isActive(item)
+                                        ? "bg-sidebar-active text-sidebar-foreground"
+                                        : "text-sidebar-muted hover:bg-sidebar-hover hover:text-sidebar-foreground",
+                                )}
                             >
-                                {item.tag}
-                            </a>
+                                {item.label}
+                            </Link>
                         ))}
                     </nav>
                 </div>
             )}
         </header>
     );
-};
+}

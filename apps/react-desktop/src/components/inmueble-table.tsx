@@ -1,7 +1,9 @@
 import { type Inmueble } from "@shared/schemas";
 import { useState, useMemo } from "react";
-import { EditIcon } from "./icons";
+import { BuildingIcon, EditIcon } from "./icons";
 import { Link } from "@tanstack/react-router";
+import { Badge, type BadgeTone } from "./ui/badge";
+import { EmptyState } from "./ui/empty-state";
 
 type SortKey = keyof Omit<Inmueble, "publicacion" | "num_interior">;
 type SortDir = "asc" | "desc";
@@ -18,16 +20,23 @@ const COLUMNS: { key: SortKey; label: string }[] = [
     { key: "tipo_asentamiento", label: "Tipo Asent." },
     { key: "codigo_postal", label: "C.P." },
     { key: "num_exterior", label: "Núm. Ext." },
-    //{ key: "publico", label: "Público" },
 ];
+
+const BADGE_TONES: Record<string, BadgeTone> = {
+    casa: "warning",
+    terreno: "success",
+    otro: "neutral",
+    venta: "success",
+    renta: "accent",
+};
 
 function SortIcon({ dir }: { dir: SortDir | null }) {
     if (!dir)
         return (
-            <span className="ml-1 opacity-30 text-xs select-none">⇅</span>
+            <span className="ml-1 select-none text-[10px] opacity-40">⇅</span>
         );
     return (
-        <span className="ml-1 text-xs select-none">
+        <span className="ml-1 select-none text-[10px] text-primary">
             {dir === "asc" ? "↑" : "↓"}
         </span>
     );
@@ -47,14 +56,6 @@ function formatValue(key: SortKey, value: unknown): string {
         return `${(Number(value) / 100).toLocaleString("es-MX")} m`;
     return String(value);
 }
-
-const BADGE: Record<string, string> = {
-    casa: "bg-amber-100 text-amber-800 border border-amber-300",
-    terreno: "bg-lime-100 text-lime-800 border border-lime-300",
-    otro: "bg-slate-100 text-slate-600 border border-slate-300",
-    venta: "bg-mint-cream-100 text-mint-cream-800 border border-mint-cream-300",
-    renta: "bg-vintage-berry-100 text-vintage-berry-800 border border-vintage-berry-300"
-};
 
 export default function InmueblesTable({ inmuebles = [] }: { inmuebles?: Inmueble[] }) {
     const [sortKey, setSortKey] = useState<SortKey>("id");
@@ -78,125 +79,98 @@ export default function InmueblesTable({ inmuebles = [] }: { inmuebles?: Inmuebl
         });
     }, [inmuebles, sortKey, sortDir]);
 
-    return (
-        <div
-            className="font-sans"
-            style={{ fontFamily: "'DM Sans', 'Segoe UI', sans-serif" }}
-        >
-            {/* Header */}
-            <div className="mb-5">
-                <h1
-                    className="text-2xl font-bold tracking-tight text-text mb-1"
-                    style={{ fontFamily: "'DM Serif Display', Georgia, serif" }}
-                >
-                    Inmuebles
-                </h1>
-                <p className="text-sm text-text-muted mt-0.5">
-                    {inmuebles.length} propiedades · Ordenado por{" "}
-                    <span className="font-bold text-text">
-                        {COLUMNS.find((c) => c.key === sortKey)?.label}
-                    </span>{" "}
-                    {sortDir === "asc" ? "↑" : "↓"}
-                </p>
-            </div>
+    if (sorted.length === 0) {
+        return (
+            <EmptyState
+                icon={<BuildingIcon size={22} />}
+                title="Sin inmuebles"
+                description="No hay propiedades que coincidan con el filtro seleccionado."
+            />
+        );
+    }
 
-            {/* Table */}
-            <div className="rounded-md shadow-sm border border-border-light bg-background-light">
-                <table className="w-full text-sm border-collapse">
-                        <thead>
-                            <tr className="bg-background-light text-text uppercase">
-                                {COLUMNS.map((col) => (
-                                    <th
-                                        key={col.key}
-                                        onClick={() => handleSort(col.key)}
-                                        className="px-4 py-3 text-left font-semibold whitespace-nowrap cursor-pointer select-none transition-colors hover:bg-background-hover first:rounded-tl-md last:rounded-tr-md"
-                                    >
-                                        <span className="flex items-center gap-0.5">
-                                            {col.label}
-                                            <SortIcon
-                                                dir={sortKey === col.key ? sortDir : null}
-                                            />
-                                        </span>
-                                    </th>
-                                ))}
+    return (
+        <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-sm">
+            <div className="scrollbar-thin overflow-x-auto">
+                <table className="w-full border-collapse text-sm">
+                    <thead>
+                        <tr className="bg-surface-muted text-xs uppercase tracking-wide text-muted">
+                            {COLUMNS.map((col) => (
                                 <th
-                                    key={"editar"}
-                                    className="px-4 py-3 text-left font-semibold whitespace-nowrap cursor-pointer select-none transition-colors hover:bg-background-hover first:rounded-tl-md last:rounded-tr-md"
+                                    key={col.key}
+                                    scope="col"
+                                    onClick={() => handleSort(col.key)}
+                                    className="whitespace-nowrap px-4 py-3 text-left font-semibold transition-colors first:pl-5 last:pr-5 hover:bg-surface-strong"
                                 >
-                                    <span className="flex items-center gap-0.5">
-                                        Editar
-                                    </span>
+                                    <button
+                                        type="button"
+                                        className="inline-flex items-center gap-0.5 text-left"
+                                        onClick={(event) => {
+                                            event.stopPropagation();
+                                            handleSort(col.key);
+                                        }}
+                                    >
+                                        {col.label}
+                                        <SortIcon dir={sortKey === col.key ? sortDir : null} />
+                                    </button>
                                 </th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {sorted.map((item, i) => {
-                                const isEven = i % 2 === 0;
-                                return (
-                                    <tr
-                                        key={item.id}
-                                        className={`
-                      transition-colors duration-0 hover:bg-background-hover
-                      ${isEven ? "bg-white" : "bg-stone-50"}
-                    `}
-                                    >
-                                        {COLUMNS.map((col) => {
-                                            const raw = item[col.key];
-                                            const isBadge =
-                                                col.key === "tipo" || col.key === "contrato";
-                                            return (
-                                                <td
-                                                    key={col.key}
-                                                    className="px-4 py-2.5 text-text border-b border-border-light whitespace-nowrap"
-                                                >
-                                                    {isBadge ? (
-                                                        <span
-                                                            className={`px-2 py-0.5 rounded-full text-xs font-semibold ${BADGE[String(raw)] ?? ""
-                                                                }`}
-                                                        >
-                                                            {String(raw)}
-                                                        </span>
-                                                    ) : (
-                                                        <span
-                                                            className={
-                                                                col.key === "precio00"
-                                                                    ? "font-semibold text-text"
-                                                                    : col.key === "id"
-                                                                        ? "text-text-muted font-mono text-xs"
-                                                                        : ""
-                                                            }
-                                                        >
-                                                            {formatValue(col.key, raw)}
-                                                        </span>
-                                                    )}
-                                                </td>
-                                            );
-                                        })}
+                            ))}
+                            <th
+                                scope="col"
+                                className="whitespace-nowrap px-4 py-3 pr-5 text-right font-semibold"
+                            >
+                                Editar
+                            </th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {sorted.map((item) => (
+                            <tr
+                                key={item.id}
+                                className="border-b border-border/70 transition-colors last:border-0 hover:bg-surface-muted/70"
+                            >
+                                {COLUMNS.map((col) => {
+                                    const raw = item[col.key];
+                                    const isBadge =
+                                        col.key === "tipo" || col.key === "contrato";
+                                    return (
                                         <td
-                                            key={"edit"}
-                                            className="px-4 py-2.5 text-text border-b border-border-light whitespace-nowrap"
+                                            key={col.key}
+                                            className="whitespace-nowrap px-4 py-3 text-foreground first:pl-5"
                                         >
-                                            <Link
-                                                to={`/dash/inmuebles/editar/${item.id}`}
-                                            >
-                                                <EditIcon />
-                                            </Link>
+                                            {isBadge ? (
+                                                <Badge tone={BADGE_TONES[String(raw)] ?? "neutral"}>
+                                                    {String(raw)}
+                                                </Badge>
+                                            ) : (
+                                                <span
+                                                    className={
+                                                        col.key === "precio00"
+                                                            ? "font-semibold text-foreground"
+                                                            : col.key === "id"
+                                                                ? "font-mono text-xs text-subtle"
+                                                                : ""
+                                                    }
+                                                >
+                                                    {formatValue(col.key, raw)}
+                                                </span>
+                                            )}
                                         </td>
-                                    </tr>
-                                );
-                            })}
-                            {sorted.length === 0 && (
-                                <tr>
-                                    <td
-                                        colSpan={COLUMNS.length}
-                                        className="text-center py-12 text-text-muted"
+                                    );
+                                })}
+                                <td className="px-4 py-3 pr-5 text-right">
+                                    <Link
+                                        to={`/dash/inmuebles/editar/${item.id}`}
+                                        aria-label={`Editar inmueble ${item.id}`}
+                                        className="inline-flex size-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-primary-soft hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                     >
-                                        Sin inmuebles
-                                    </td>
-                                </tr>
-                            )}
-                        </tbody>
-                    </table>
+                                        <EditIcon size={16} />
+                                    </Link>
+                                </td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
             </div>
         </div>
     );
