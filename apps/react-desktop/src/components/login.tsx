@@ -4,7 +4,6 @@ import { useState, type FormEvent } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import homeLogo from "@/assets/logo.jpg";
 import {
-    CheckCircleIcon,
     EyeIcon,
     EyeOffIcon,
     LockIcon,
