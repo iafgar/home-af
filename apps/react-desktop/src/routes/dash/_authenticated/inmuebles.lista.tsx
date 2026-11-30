@@ -10,7 +10,10 @@ import { buttonVariants } from '@/components/ui/button-styles';
 import { Field, Select } from '@/components/ui/input';
 import { TableSkeleton } from '@/components/ui/skeleton';
 import { ErrorState } from '@/components/ui/empty-state';
-import { PlusSignIcon, RefreshIcon } from '@/components/icons';
+import { Modal } from '@/components/modal';
+import { Button } from '@/components/ui/button';
+import { useToast } from '@/lib/toast-context';
+import { AlertTriangleIcon, PlusSignIcon, RefreshIcon } from '@/components/icons';
 
 export const Route = createFileRoute('/dash/_authenticated/inmuebles/lista')({
   component: RouteComponent,
@@ -19,11 +22,14 @@ export const Route = createFileRoute('/dash/_authenticated/inmuebles/lista')({
 const TIPOS = ["Todos", "casa", "terreno", "otro"];
 
 function RouteComponent() {
+  const { toast } = useToast();
   const [data, setData] = useState<Inmueble[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [filterTipo, setFilterTipo] = useState<string>("Todos");
   const [reloadToken, setReloadToken] = useState(0);
+  const [deleteTarget, setDeleteTarget] = useState<Inmueble | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   // listAll(): todos los no borrados (drafts y privados incluidos).
   useEffect(() => {
@@ -57,12 +63,37 @@ function RouteComponent() {
     return data.filter(i => i.tipo === filterTipo);
   }, [data, filterTipo]);
 
+  const handleEliminar = async () => {
+    if (deleteTarget == null) return;
+
+    setIsDeleting(true);
+    const result = await ApiEndpoints.v1.inmuebles.remove(String(deleteTarget.id));
+    setIsDeleting(false);
+
+    if (!result.isSuccess) {
+      toast({
+        variant: "error",
+        message: "No se pudo eliminar el inmueble.",
+        description: result.error.message,
+      });
+      return;
+    }
+
+    setData(prev => prev.filter(i => i.id !== deleteTarget.id));
+    setDeleteTarget(null);
+    toast({
+      variant: "success",
+      message: "Inmueble eliminado.",
+      description: deleteTarget.publicacion.titulo,
+    });
+  };
+
   return (
     <div>
       <PageHeader
         eyebrow="Gestión"
         title="Inmuebles"
-        description="Consulta, filtra y edita las propiedades de tu portafolio."
+        description="Consulta, filtra, edita y elimina las propiedades de tu portafolio."
         actions={
           <>
             {!isLoading && error == null && (
@@ -106,12 +137,56 @@ function RouteComponent() {
         />
       ) : (
         <>
-          <InmueblesTable inmuebles={filteredData} />
+          <InmueblesTable inmuebles={filteredData} onDelete={setDeleteTarget} />
           <p className="mt-2 text-xs text-subtle sm:hidden">
             Desliza horizontalmente para ver todas las columnas.
           </p>
         </>
       )}
+
+      <Modal
+        showModal={deleteTarget != null}
+        onClose={() => {
+          if (!isDeleting) setDeleteTarget(null);
+        }}
+        size="sm"
+      >
+        <div className="p-6">
+          <div className="flex items-start gap-4">
+            <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-danger-soft text-danger">
+              <AlertTriangleIcon size={20} />
+            </span>
+            <div className="min-w-0">
+              <h2 className="text-lg font-semibold text-foreground">Eliminar inmueble</h2>
+              <p className="mt-1 text-sm text-muted">
+                {deleteTarget?.publicacion.titulo != null
+                  ? <>¿Seguro que quieres eliminar <span className="font-medium text-foreground">“{deleteTarget.publicacion.titulo}”</span>? Esta acción no se puede deshacer.</>
+                  : "¿Seguro que quieres eliminar este inmueble? Esta acción no se puede deshacer."}
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-6 flex justify-end gap-3">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setDeleteTarget(null)}
+              disabled={isDeleting}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              variant="danger"
+              onClick={handleEliminar}
+              loading={isDeleting}
+              loadingText="Eliminando…"
+            >
+              Eliminar inmueble
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

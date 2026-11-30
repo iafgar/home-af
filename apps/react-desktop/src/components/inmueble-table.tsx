@@ -1,6 +1,6 @@
 import { type Inmueble } from "@shared/schemas";
 import { useState, useMemo } from "react";
-import { BuildingIcon, EditIcon } from "./icons";
+import { BuildingIcon, EditIcon, TrashIcon } from "./icons";
 import { Link } from "@tanstack/react-router";
 import { Badge, type BadgeTone } from "./ui/badge";
 import { EmptyState } from "./ui/empty-state";
@@ -57,7 +57,13 @@ function formatValue(key: SortKey, value: unknown): string {
     return String(value);
 }
 
-export default function InmueblesTable({ inmuebles = [] }: { inmuebles?: Inmueble[] }) {
+export default function InmueblesTable({
+    inmuebles = [],
+    onDelete,
+}: {
+    inmuebles?: Inmueble[];
+    onDelete?: (inmueble: Inmueble) => void;
+}) {
     const [sortKey, setSortKey] = useState<SortKey>("id");
     const [sortDir, setSortDir] = useState<SortDir>("asc");
 
@@ -119,7 +125,7 @@ export default function InmueblesTable({ inmuebles = [] }: { inmuebles?: Inmuebl
                                 scope="col"
                                 className="sticky right-0 z-10 whitespace-nowrap border-l border-border bg-surface-muted px-4 py-3 pr-5 text-right font-semibold shadow-[-8px_0_8px_-8px_rgba(15,23,42,0.25)]"
                             >
-                                Editar
+                                Acciones
                             </th>
                         </tr>
                     </thead>
@@ -159,13 +165,27 @@ export default function InmueblesTable({ inmuebles = [] }: { inmuebles?: Inmuebl
                                     );
                                 })}
                                 <td className="sticky right-0 z-10 border-l border-border bg-surface px-4 py-3 pr-5 text-right transition-colors group-hover:bg-surface-muted">
-                                    <Link
-                                        to={`/dash/inmuebles/editar/${item.id}`}
-                                        aria-label={`Editar inmueble ${item.id}`}
-                                        className="inline-flex size-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-primary-soft hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                                    >
-                                        <EditIcon size={16} />
-                                    </Link>
+                                    <div className="flex items-center justify-end gap-1">
+                                        <Link
+                                            to={`/dash/inmuebles/editar/${item.id}`}
+                                            aria-label={`Editar inmueble ${item.id}`}
+                                            title="Editar inmueble"
+                                            className="inline-flex size-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-primary-soft hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                        >
+                                            <EditIcon size={16} />
+                                        </Link>
+                                        {onDelete && (
+                                            <button
+                                                type="button"
+                                                onClick={() => onDelete(item)}
+                                                aria-label={`Eliminar inmueble ${item.id}`}
+                                                title="Eliminar inmueble"
+                                                className="inline-flex size-8 items-center justify-center rounded-lg text-danger transition-colors hover:bg-danger-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                            >
+                                                <TrashIcon size={16} />
+                                            </button>
+                                        )}
+                                    </div>
                                 </td>
                             </tr>
                         ))}

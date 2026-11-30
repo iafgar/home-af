@@ -267,4 +267,37 @@ inmuebles.put("/:id", requireAuth, async (c) => {
     return c.json({ success: true, id });
 });
 
+// DELETE /api/v1/inmuebles/:id  (Bearer)
+// Borrado lógico: marca status='to_delete' para que el inmueble desaparezca de
+// los listados y del detalle sin perder la fila (ni sus imágenes asociadas).
+// Solo el dueño o un admin pueden eliminarlo.
+// → { success, id } | { success: false, message }
+inmuebles.delete("/:id", requireAuth, async (c) => {
+    const user = c.get("user");
+    const id = Number(c.req.param("id"));
+    if (!Number.isInteger(id)) {
+        return c.json({ success: false, message: "Id inválido." }, 400);
+    }
+
+    const existing = await c.env.DB.prepare(
+        "SELECT user_id FROM inmuebles WHERE id = ? AND status != 'to_delete'",
+    )
+        .bind(id)
+        .first<{ user_id: number }>();
+    if (existing == null) {
+        return c.json({ success: false, message: "Inmueble no encontrado." }, 404);
+    }
+    if (existing.user_id !== user?.sub && user?.role !== "admin") {
+        return c.json({ success: false, message: "No autorizado." }, 403);
+    }
+
+    await c.env.DB.prepare(
+        "UPDATE inmuebles SET status = 'to_delete', updated_at = unixepoch() WHERE id = ?",
+    )
+        .bind(id)
+        .run();
+
+    return c.json({ success: true, id });
+});
+
 export default inmuebles;

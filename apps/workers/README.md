@@ -135,6 +135,9 @@ metadatos (`user_id`, `status`, `mime_type`, `size`).
 - `POST /api/v1/inmuebles/new` — `Bearer` + `InmuebleInput` (unión discriminada por `tipo`;
   incluye `keywords: string[]` opcional, máx. 30) → `{ success, id }`
 - `PUT /api/v1/inmuebles/:id` — ídem; solo el dueño o un admin
+- `DELETE /api/v1/inmuebles/:id` — `Bearer`; borrado lógico (`status='to_delete'`),
+  solo el dueño o un admin → `{ success, id }`. El inmueble deja de aparecer en
+  `list`, `list/all` y `GET /:id`, pero la fila y sus imágenes se conservan.
 
 **Búsqueda insensible a acentos/mayúsculas:** `q`, `estado` y `municipio` se
 comparan contra copias normalizadas (`*_norm`: minúsculas, sin diacríticos,

@@ -240,6 +240,15 @@ export const ApiEndpoints = {
                 }
                 return success(data);
             },
+            remove: async (id: string): Promise<Result<null, Error>> => {
+                const data = await authFetch(`/api/v1/inmuebles/${id}`, {
+                    method: "DELETE",
+                }).then(r => r.json());
+                if (!data.success) {
+                    return failure(new Error(data.message ?? "Error en el servidor."));
+                }
+                return success(null);
+            },
         },
     },
 }
