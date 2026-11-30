@@ -4,6 +4,7 @@ import type { UserProfile } from "@shared/schemas";
 import { ApiEndpoints } from "@/lib/api";
 import { invalidateProfile } from "@/lib/session";
 import { broadcastLogout, markSessionEnding } from "@/lib/session-events";
+import { useToast } from "@/lib/toast-context";
 import { cn } from "@/lib/utils";
 import homeLogo from "@/assets/logo.jpg";
 import {
@@ -208,6 +209,7 @@ export function Dashboard({
 }) {
     const navigate = useNavigate();
     const { pathname } = useLocation();
+    const { toast } = useToast();
     const [loggingOut, setLoggingOut] = useState(false);
     const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -235,7 +237,10 @@ export function Dashboard({
         // convertirse en un toast de error.
         markSessionEnding();
         try {
-            await ApiEndpoints.v1.users.logout();
+            const result = await ApiEndpoints.v1.users.logout();
+            if (result.isSuccess) {
+                toast({ variant: "success", message: "Sesión cerrada correctamente." });
+            }
         } finally {
             // Aunque el servidor no responda, la UI cierra sesión localmente:
             // nunca se queda en "Cerrando sesión…".
