@@ -6,8 +6,8 @@
 //   cd apps/workers && npm run dev
 //
 // Uso:
-//   cd apps/workers && npm run db:seed:images
-//   API_URL=http://127.0.0.1:3000 npm run db:seed:images
+//   cd apps/workers && npm run db:seed
+//   API_URL=http://127.0.0.1:3000 npm run db:seed
 //
 // Es idempotente por título de inmueble y guarda un manifiesto local de
 // uploads en .wrangler/ para no volver a subir las mismas fotos.
@@ -16,7 +16,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const APP_ROOT = resolve(__dirname, "..");
+const APP_ROOT = resolve(__dirname, "../..");
 const REPO_ROOT = resolve(APP_ROOT, "../..");
 const IMAGES_DIR = process.env.IMAGES_DIR ?? join(REPO_ROOT, "assets/real-state");
 const API_URL = (process.env.API_URL ?? "http://127.0.0.1:3000").replace(/\/$/, "");

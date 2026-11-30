@@ -15,7 +15,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const APP_ROOT = resolve(__dirname, "..");
+const APP_ROOT = resolve(__dirname, "../..");
 const WRANGLER = join(APP_ROOT, "node_modules", ".bin", "wrangler");
 const SCOPE = process.argv.includes("--remote") ? "--remote" : "--local";
 

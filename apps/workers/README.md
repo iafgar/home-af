@@ -39,7 +39,7 @@ npm run db:seed      # usuario admin + inmuebles de ejemplo + backfill de *_norm
 npm run dev          # wrangler dev → http://localhost:3000
 ```
 
-> `npm run db:seed` encadena `scripts/backfill-norm.mjs`: llena las columnas
+> `npm run db:seed` encadena `scripts/db/backfill-norm.mjs`: llena las columnas
 > normalizadas de búsqueda (`search_norm`, `estado_norm`, `municipio_norm`)
 > de las filas existentes, porque D1 no puede ejecutar JS dentro de SQL.
 > Si algún día corrés la migración 0003 sobre datos propios, corré
@@ -83,10 +83,14 @@ El seed deja dos inmuebles: una **casa publicada** (visible en `/`) y un
 
 ### Imágenes y datos demo
 
-Con `wrangler dev` corriendo en otra terminal:
+`npm run db:seed` arranca `wrangler dev` temporalmente en `:3000`, ejecuta
+`scripts/db/seed.mjs` contra la API y detiene el servidor al terminar. El
+puerto debe estar libre (`--kill` lo libera) y con `--silent` solo confirma al
+final:
 
 ```bash
-npm run db:seed:images
+npm run db:seed
+npm run db:seed -- --yes --silent
 ```
 
 Sube las fotos de `assets/real-state/`, las registra en R2/D1 y crea ~10

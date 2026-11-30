@@ -33,8 +33,8 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-WORKER_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-REPO_ROOT="$(cd "$WORKER_DIR/../.." && pwd)"
+WORKER_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+REPO_ROOT="$(cd "$WORKER_DIR/../../" && pwd)"
 
 port_busy() {
     local port=$1
@@ -77,8 +77,7 @@ echo "→ Aplicando migraciones…"
 npx wrangler d1 migrations apply DB --local < /dev/null
 
 echo "→ Cargando seed…"
-npx wrangler d1 execute DB --local --file=./db/seed.sql -y
-node scripts/backfill-norm.mjs
+bash ./scripts/db/seed.sh
 
 echo
 echo "✔ Base local recreada."
