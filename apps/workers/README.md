@@ -66,7 +66,8 @@ npm run smoke
 
 Ejercicio el contrato completo: registro, login, ping 401, rotación de refresh
 tokens, subida y descarga de archivos (R2), CRUD de inmuebles con la unión
-discriminada casa/terreno/otro, filtrado del listado público y logout.
+discriminada casa/terreno/otro, filtrado del listado público, borrado en dos
+fases (marcado `to_delete` + purga física) y logout.
 
 ## Seed
 
@@ -79,7 +80,7 @@ discriminada casa/terreno/otro, filtrado del listado público y logout.
 Cámbiala o crea usuarios nuevos con `POST /api/v1/users/register`.
 
 El seed deja dos inmuebles: una **casa publicada** (visible en `/`) y un
-**terreno en draft** (invisible en el listado público, editable desde el dash).
+**terreno privado** (invisible en el listado público, editable desde el dash).
 
 ### Imágenes y datos demo
 
@@ -120,24 +121,34 @@ bcrypt no está disponible en Workers.
 - `GET /api/v1/uploads/:id` — **público** (lo usan los `<img src>`) → binario con su `Content-Type`
 
 El contenido vive en R2 bajo la clave `uploads/<id>`; la fila en D1 guarda los
-metadatos (`user_id`, `status`, `mime_type`, `size`).
+metadatos (`user_id`, `visibility`, `mime_type`, `size`). Los uploads en
+`visibility='to_delete'` desaparecen de `uploads/list` y de `GET /uploads/:id` en
+cuanto se marcan; su borrado físico (R2 + D1) lo hace la purga interna tras el
+periodo de gracia.
 
 ### Inmuebles
 
-- `GET /api/v1/inmuebles/list` — **público puro**: siempre solo `status='public'`,
+- `GET /api/v1/inmuebles/list` — **público puro**: siempre solo `visibility='public'`,
   sin importar la sesión. Ordenado por `updated_at DESC, id DESC`. Acepta los
   filtros del catálogo como query params (todos opcionales, validados con
   `inmuebleSearchSchema` de ts-shared): `q` (texto libre), `tipo`, `contrato`,
   `estado`, `municipio`, `precio_min`, `precio_max`, `area_min`, `area_max`
   (precio/área en centésimas) → `{ success, inmuebles: Inmueble[] }`
 - `GET /api/v1/inmuebles/list/all` — `Bearer` → todos los no borrados, para el dashboard
-- `GET /api/v1/inmuebles/:id` — auth opcional: autenticado ve cualquier no borrador; anónimo solo públicos
+- `GET /api/v1/inmuebles/:id` — auth opcional: autenticado ve cualquier no eliminado (públicos y privados); anónimo solo públicos
 - `POST /api/v1/inmuebles/new` — `Bearer` + `InmuebleInput` (unión discriminada por `tipo`;
   incluye `keywords: string[]` opcional, máx. 30) → `{ success, id }`
-- `PUT /api/v1/inmuebles/:id` — ídem; solo el dueño o un admin
-- `DELETE /api/v1/inmuebles/:id` — `Bearer`; borrado lógico (`status='to_delete'`),
-  solo el dueño o un admin → `{ success, id }`. El inmueble deja de aparecer en
-  `list`, `list/all` y `GET /:id`, pero la fila y sus imágenes se conservan.
+- `PUT /api/v1/inmuebles/:id` — ídem; solo el dueño o un admin. Las imágenes
+  que se quitan de `publicacion` (portada/carrusel) se marcan `to_delete` si
+  ningún otro inmueble vivo las referencia.
+- `PUT /api/v1/inmuebles/:id/visibility` — `Bearer` + `{ visibility: "public" | "private" }`;
+  solo el dueño o un admin. Cambio rápido desde el dashboard sin reenviar el
+  formulario. `to_delete` se rechaza (para eso está `DELETE /:id`).
+- `DELETE /api/v1/inmuebles/:id` — `Bearer`; solo el dueño o un admin
+  → `{ success, id }`. Fase 1 del borrado: marca el inmueble y sus imágenes
+  huérfanas como `visibility='to_delete'`, así que desaparecen de `list`,
+  `list/all`, `GET /:id` y la biblioteca. La fila y los objetos R2 se borran de
+  verdad en la purga interna.
 
 **Búsqueda insensible a acentos/mayúsculas:** `q`, `estado` y `municipio` se
 comparan contra copias normalizadas (`*_norm`: minúsculas, sin diacríticos,
@@ -151,12 +162,51 @@ en `docs/fts5.md`.
 carrusel). Los campos con sufijo `00` son enteros en centésimas
 (`precio00`, `area00`, `metros_*00`) — el frontend divide entre 100 al mostrar.
 
+### Papelera
+
+Modelo de visibilidad: inmuebles `public | private | to_delete`; archivos
+`public | to_delete`. `private` absorbe al antiguo `draft` y los archivos no
+tienen visibilidad privada (o se usan o están en papelera).
+
+- `GET /api/v1/trash` — `Bearer` → `{ success, grace_seconds, inmuebles, uploads }`.
+  Un usuario ve solo sus elementos marcados `to_delete`; un admin ve los de
+  todos (con `username` para identificar al dueño).
+- `POST /api/v1/trash/inmuebles/:id/restore` — dueño o admin. Devuelve el
+  inmueble como `visibility='private'` (nunca revive público por accidente) y
+  restaura sus imágenes ocultadas por el borrado.
+- `POST /api/v1/trash/uploads/:id/restore` — dueño o admin. Vuelve a
+  `visibility='public'` y limpia `deleted_at`.
+
+### Interno (cron)
+
+- `POST /api/v1/internal/purge` — **no usa sesión de usuario**. Requiere el
+  header `X-Purge-Token` con el valor de `PURGE_SECRET` (HTTP 401 sin él).
+  Body opcional `{ "grace_seconds": 0 }` (rango 0..30 días) para operaciones
+  manuales o pruebas; sin body usa `PURGE_GRACE_SECONDS` (7 días por defecto)
+  → `{ success, grace_seconds, purged_uploads, purged_inmuebles, skipped_referenced }`
+
+La purga:
+1. Toma uploads `to_delete` cuya `deleted_at` ya cumplió la gracia.
+2. Descarta (y cuenta en `skipped_referenced`) los que volvieron a ser
+   referenciados por un inmueble vivo: protección de imágenes compartidas.
+3. Borra primero los objetos de R2 y después las filas de D1; si D1 falla, la
+   siguiente corrida reintenta sin dejar huérfanos en R2.
+4. Borra físicamente los inmuebles `to_delete` cuya `updated_at` ya cumplió la
+   gracia.
+5. Procesa en lotes de 500 y es idempotente: una corrida sin trabajo devuelve
+   los contadores en 0.
+
+La misma función `purgar()` se ejecuta con el **Cron Trigger** de Cloudflare
+(`triggers.crons` en `wrangler.jsonc`, diario a las 04:00 UTC), así que el
+endpoint queda para invocaciones manuales o desde un cron externo.
+
 ## Deploy real (Cloudflare)
 
 ```bash
 npx wrangler d1 create home-af             # copia el database_id a wrangler.jsonc
 npx wrangler r2 bucket create home-af-uploads
 npx wrangler secret put JWT_SECRET
+npx wrangler secret put PURGE_SECRET       # token del endpoint interno de purga
 npm run migrate:remote
 npm run seed:remote        # opcional
 npm run deploy
@@ -168,9 +218,13 @@ npm run deploy
   (solo publicados, sin importar la sesión) y `GET /inmuebles/list/all` requiere
   Bearer (todos los no borrados, para el dashboard). Así la página pública es
   inmune a contaminación por construcción: aunque un usuario con sesión válida
-  visite el homepage, nunca verá drafts ni privados. El catálogo público usa
+  visite el homepage, nunca verá inmuebles privados. El catálogo público usa
   `list` con filtros por query string; el dashboard usa `listAll`.
 - El catálogo valida los filtros con el mismo `inmuebleSearchSchema` en
   backend (query params) y frontend (validateSearch de TanStack Router), con
   los rangos en centésimas (`precio00`/`area00`).
+- **Borrado en dos fases**: los endpoints marcan `visibility='to_delete'`
+  (ocultamiento inmediato en la UI) y la purga interna borra físicamente tras
+  el periodo de gracia (7 días). Como las imágenes se comparten por id entre
+  inmuebles, solo se marcan las que ningún inmueble vivo referencia.
 - El seed y las migraciones son re-ejecutables (`INSERT OR IGNORE`, `IF NOT EXISTS`).

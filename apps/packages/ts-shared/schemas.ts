@@ -70,7 +70,8 @@ export type UserRoleUpdate = z.infer<typeof userRoleUpdateSchema>;
 export const uploadSchema = z.object({
     id: z.union([z.number(), z.bigint()]),
     user_id: z.union([z.number(), z.bigint()]),
-    status: z.enum(["public", "private", "to_delete"]),
+    // Los archivos no tienen visibilidad "private": o se usan o están en papelera.
+    visibility: z.enum(["public", "to_delete"]),
     mime_type: z.string(),
     size: z.number(),
 });
@@ -101,7 +102,7 @@ const publicacionSchema = z.object({
 export const inmuebleSchema = z.object({
     id: z.union([z.number(), z.bigint()]),
     user_id: z.union([z.number(), z.bigint()]),
-    status: z.enum(["draft", "public", "private", "to_delete"]),
+    visibility: z.enum(["public", "private", "to_delete"]),
     tipo: z.enum(["casa", "terreno", "otro"]),
     contrato: z.enum(["venta", "renta"]),
     publicacion: publicacionSchema,
@@ -141,7 +142,7 @@ export type Inmueble = z.infer<typeof inmuebleSchema>;
 
 // Base compartida entre todas las variantes (sin tipo, casa ni terreno)
 const inmuebleBaseFields = {
-    status: z.enum(["draft", "public", "private", "to_delete"]),
+    visibility: z.enum(["public", "private", "to_delete"]),
     contrato: z.enum(["venta", "renta"]),
     publicacion: publicacionSchema,
     area00: z.number(),
@@ -190,6 +191,41 @@ export const inmuebleInputSchema = z.discriminatedUnion("tipo", [
 ]);
 
 export type InmuebleInput = z.infer<typeof inmuebleInputSchema>;
+
+// Cambio rápido de visibilidad desde el dashboard. No admite 'to_delete':
+// para mover un inmueble a la papelera está DELETE /inmuebles/:id.
+export const inmuebleVisibilityUpdateSchema = z.object({
+    visibility: z.enum(["public", "private"]),
+});
+export type InmuebleVisibilityUpdate = z.infer<typeof inmuebleVisibilityUpdateSchema>;
+
+//
+// PAPELERA (elementos marcados to_delete, aún dentro del periodo de gracia)
+//
+
+export const trashInmuebleSchema = z.object({
+    id: z.union([z.number(), z.bigint()]),
+    user_id: z.union([z.number(), z.bigint()]),
+    username: z.string().optional(),
+    tipo: z.enum(["casa", "terreno", "otro"]),
+    contrato: z.enum(["venta", "renta"]),
+    titulo: z.string(),
+    precio00: z.number(),
+    estado: z.string(),
+    municipio: z.string(),
+    updated_at: z.number(),
+});
+export type TrashInmueble = z.infer<typeof trashInmuebleSchema>;
+
+export const trashUploadSchema = z.object({
+    id: z.union([z.number(), z.bigint()]),
+    user_id: z.union([z.number(), z.bigint()]),
+    username: z.string().optional(),
+    mime_type: z.string(),
+    size: z.number(),
+    deleted_at: z.number(),
+});
+export type TrashUpload = z.infer<typeof trashUploadSchema>;
 
 //
 // BÚSQUEDA DE INMUEBLES (buscador público)

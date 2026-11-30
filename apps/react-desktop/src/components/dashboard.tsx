@@ -11,6 +11,7 @@ import {
     LogOutIcon,
     MenuIcon,
     PlusSignIcon,
+    TrashIcon,
     UserIcon,
     UsersIcon,
     XIcon,
@@ -27,6 +28,7 @@ const NAV_ICONS: Record<string, ReactNode> = {
     "/dash/inmuebles/nuevo": <PlusSignIcon size={18} />,
     "/dash/inmuebles/lista": <BuildingIcon size={18} />,
     "/dash/uploads": <ImageIcon size={18} />,
+    "/dash/papelera": <TrashIcon size={18} />,
     "/dash/account": <UserIcon size={18} />,
     "/dash/users": <UsersIcon size={18} />,
 };
@@ -47,6 +49,7 @@ function pageTitle(pathname: string): string {
     if (pathname.startsWith("/dash/inmuebles/nuevo")) return "Nuevo inmueble";
     if (pathname.startsWith("/dash/inmuebles")) return "Inmuebles";
     if (pathname.startsWith("/dash/uploads")) return "Archivos";
+    if (pathname.startsWith("/dash/papelera")) return "Papelera";
     if (pathname.startsWith("/dash/account")) return "Mi cuenta";
     if (pathname.startsWith("/dash/users")) return "Usuarios";
     return "Panel";
@@ -91,7 +94,10 @@ function Sidebar({
 }) {
     const { pathname } = useLocation();
     const gestion = links.filter(
-        (link) => link.to.startsWith("/dash/inmuebles") || link.to.includes("uploads"),
+        (link) =>
+            link.to.startsWith("/dash/inmuebles") ||
+            link.to.includes("uploads") ||
+            link.to.includes("papelera"),
     );
     const cuenta = links.filter((link) => !gestion.includes(link));
 

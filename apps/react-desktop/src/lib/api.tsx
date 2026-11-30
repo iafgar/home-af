@@ -1,5 +1,14 @@
 import { failure, success, type Result } from "@/lib/result";
-import type { InmuebleInput, InmuebleSearch, UserProfile, UserRole, UserSessionInfo } from "@shared/schemas";
+import type {
+    InmuebleInput,
+    InmuebleSearch,
+    InmuebleVisibilityUpdate,
+    TrashInmueble,
+    TrashUpload,
+    UserProfile,
+    UserRole,
+    UserSessionInfo,
+} from "@shared/schemas";
 
 // Los tokens viven en cookies HttpOnly: el frontend nunca los lee ni los
 // envía en headers. Las peticiones al mismo origen incluyen las cookies
@@ -243,6 +252,56 @@ export const ApiEndpoints = {
             remove: async (id: string): Promise<Result<null, Error>> => {
                 const data = await authFetch(`/api/v1/inmuebles/${id}`, {
                     method: "DELETE",
+                }).then(r => r.json());
+                if (!data.success) {
+                    return failure(new Error(data.message ?? "Error en el servidor."));
+                }
+                return success(null);
+            },
+            setVisibility: async (
+                id: string,
+                visibility: InmuebleVisibilityUpdate["visibility"],
+            ): Promise<Result<null, Error>> => {
+                const data = await authFetch(`/api/v1/inmuebles/${id}/visibility`, {
+                    method: "PUT",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ visibility }),
+                }).then(r => r.json());
+                if (!data.success) {
+                    return failure(new Error(data.message ?? "Error en el servidor."));
+                }
+                return success(null);
+            },
+        },
+        trash: {
+            list: async (): Promise<Result<{
+                grace_seconds: number;
+                inmuebles: TrashInmueble[];
+                uploads: TrashUpload[];
+            }, Error>> => {
+                const res = await authFetch("/api/v1/trash", { method: "GET" });
+                const data = await res.json();
+                if (!data.success) {
+                    return failure(new Error(data.message ?? "Error en el servidor."));
+                }
+                return success({
+                    grace_seconds: data.grace_seconds,
+                    inmuebles: data.inmuebles,
+                    uploads: data.uploads,
+                });
+            },
+            restoreInmueble: async (id: number | bigint): Promise<Result<null, Error>> => {
+                const data = await authFetch(`/api/v1/trash/inmuebles/${id}/restore`, {
+                    method: "POST",
+                }).then(r => r.json());
+                if (!data.success) {
+                    return failure(new Error(data.message ?? "Error en el servidor."));
+                }
+                return success(null);
+            },
+            restoreUpload: async (id: number | bigint): Promise<Result<null, Error>> => {
+                const data = await authFetch(`/api/v1/trash/uploads/${id}/restore`, {
+                    method: "POST",
                 }).then(r => r.json());
                 if (!data.success) {
                     return failure(new Error(data.message ?? "Error en el servidor."));

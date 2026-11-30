@@ -25,6 +25,7 @@ function RouteComponent() {
         { label: "Nuevo", to: "/dash/inmuebles/nuevo" },
         { label: "Inmuebles", to: "/dash/inmuebles/lista" },
         { label: "Archivos", to: "/dash/uploads" },
+        { label: "Papelera", to: "/dash/papelera" },
         { label: "Cuenta", to: "/dash/account" },
         // Solo los administradores ven el panel de usuarios. Escribir la URL
         // a mano redirige (ver users.tsx) y la API responde 403 igualmente.

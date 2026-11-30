@@ -7,6 +7,7 @@ export type ButtonVariant =
     | "ghost"
     | "ghostDanger"
     | "danger"
+    | "success"
     | "link"
     | "linkDanger";
 export type ButtonSize = "sm" | "md" | "lg" | "icon";
@@ -30,6 +31,7 @@ export const buttonVariantsMap: Record<ButtonVariant, string> = {
     ghost: "bg-transparent text-muted hover:bg-surface-muted hover:text-foreground",
     ghostDanger: "bg-transparent text-danger hover:bg-danger-soft hover:text-danger-foreground",
     danger: "bg-danger text-white shadow-sm hover:bg-danger-hover dark:text-[#2b0f0f]",
+    success: "bg-success text-white shadow-sm hover:bg-success-hover dark:text-[#06281a]",
     link: "h-auto bg-transparent p-0 text-sm font-medium text-primary underline-offset-4 hover:underline",
     linkDanger: "h-auto bg-transparent p-0 text-sm font-medium text-danger underline-offset-4 hover:underline",
 };

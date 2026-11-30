@@ -16,7 +16,7 @@ import { BuildingIcon, RefreshIcon, SearchIcon } from '@/components/icons'
 // Sin filtros muestra todos los publicados (ordenados por updated_at desde
 // el backend). Los filtros viven en la URL (?q=...&tipo=...&precio_min=...)
 // → búsquedas bookmarkeables y compartibles. El backend valida con el mismo
-// schema (inmuebleSearchSchema de ts-shared) y devuelve solo status='public'.
+// schema (inmuebleSearchSchema de ts-shared) y devuelve solo visibility='public'.
 //
 
 export const Route = createFileRoute('/_hidden/inmuebles/')({

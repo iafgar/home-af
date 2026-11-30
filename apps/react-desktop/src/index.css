@@ -94,6 +94,7 @@
     --color-accent: var(--ui-accent);
     --color-accent-soft: var(--ui-accent-soft);
     --color-success: var(--ui-success);
+    --color-success-hover: var(--ui-success-hover);
     --color-success-soft: var(--ui-success-soft);
     --color-success-foreground: var(--ui-success-foreground);
     --color-danger: var(--ui-danger);
@@ -136,6 +137,7 @@
     --ui-accent: #db2479;
     --ui-accent-soft: #fce7f1;
     --ui-success: #2f9e63;
+    --ui-success-hover: #268a55;
     --ui-success-soft: #e6f7ed;
     --ui-success-foreground: #1b6b43;
     --ui-danger: #d14343;
@@ -179,6 +181,7 @@
     --ui-accent: #f27cb5;
     --ui-accent-soft: #3a142a;
     --ui-success: #4ade80;
+    --ui-success-hover: #3fce74;
     --ui-success-soft: #0f2a1c;
     --ui-success-foreground: #86efac;
     --ui-danger: #f87171;

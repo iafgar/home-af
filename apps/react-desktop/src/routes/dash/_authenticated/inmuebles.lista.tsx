@@ -22,6 +22,7 @@ export const Route = createFileRoute('/dash/_authenticated/inmuebles/lista')({
 const TIPOS = ["Todos", "casa", "terreno", "otro"];
 
 function RouteComponent() {
+  const { profile } = Route.useRouteContext();
   const { toast } = useToast();
   const [data, setData] = useState<Inmueble[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -30,6 +31,7 @@ function RouteComponent() {
   const [reloadToken, setReloadToken] = useState(0);
   const [deleteTarget, setDeleteTarget] = useState<Inmueble | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [savingVisibilityId, setSavingVisibilityId] = useState<number | bigint | null>(null);
 
   // listAll(): todos los no borrados (drafts y privados incluidos).
   useEffect(() => {
@@ -62,6 +64,35 @@ function RouteComponent() {
     if (filterTipo === "Todos") return data;
     return data.filter(i => i.tipo === filterTipo);
   }, [data, filterTipo]);
+
+  const canManage = (inmueble: Inmueble) =>
+    profile.role === "admin" || String(inmueble.user_id) === String(profile.id);
+
+  const handleVisibilityChange = async (
+    inmueble: Inmueble,
+    visibility: "public" | "private",
+  ) => {
+    if (inmueble.visibility === visibility) return;
+
+    setSavingVisibilityId(inmueble.id);
+    const result = await ApiEndpoints.v1.inmuebles.setVisibility(String(inmueble.id), visibility);
+    setSavingVisibilityId(null);
+
+    if (!result.isSuccess) {
+      toast({
+        variant: "error",
+        message: "No se pudo cambiar la visibilidad.",
+        description: result.error.message,
+      });
+      return;
+    }
+
+    setData(prev => prev.map(i => (i.id === inmueble.id ? { ...i, visibility } : i)));
+    toast({
+      variant: "success",
+      message: visibility === "public" ? "Inmueble publicado." : "Inmueble marcado como privado.",
+    });
+  };
 
   const handleEliminar = async () => {
     if (deleteTarget == null) return;
@@ -137,7 +168,13 @@ function RouteComponent() {
         />
       ) : (
         <>
-          <InmueblesTable inmuebles={filteredData} onDelete={setDeleteTarget} />
+          <InmueblesTable
+            inmuebles={filteredData}
+            onDelete={setDeleteTarget}
+            onVisibilityChange={handleVisibilityChange}
+            canManage={canManage}
+            savingVisibilityId={savingVisibilityId}
+          />
           <p className="mt-2 text-xs text-subtle sm:hidden">
             Desliza horizontalmente para ver todas las columnas.
           </p>
@@ -160,8 +197,8 @@ function RouteComponent() {
               <h2 className="text-lg font-semibold text-foreground">Eliminar inmueble</h2>
               <p className="mt-1 text-sm text-muted">
                 {deleteTarget?.publicacion.titulo != null
-                  ? <>¿Seguro que quieres eliminar <span className="font-medium text-foreground">“{deleteTarget.publicacion.titulo}”</span>? Esta acción no se puede deshacer.</>
-                  : "¿Seguro que quieres eliminar este inmueble? Esta acción no se puede deshacer."}
+                  ? <>¿Seguro que quieres eliminar <span className="font-medium text-foreground">“{deleteTarget.publicacion.titulo}”</span>? Se moverá a la papelera y podrás restaurarlo durante el periodo de gracia.</>
+                  : "¿Seguro que quieres eliminar este inmueble? Se moverá a la papelera y podrás restaurarlo durante el periodo de gracia."}
               </p>
             </div>
           </div>

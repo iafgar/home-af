@@ -4,6 +4,7 @@ import { BuildingIcon, EditIcon, TrashIcon } from "./icons";
 import { Link } from "@tanstack/react-router";
 import { Badge, type BadgeTone } from "./ui/badge";
 import { EmptyState } from "./ui/empty-state";
+import { Select } from "./ui/input";
 
 type SortKey = keyof Omit<Inmueble, "publicacion" | "num_interior">;
 type SortDir = "asc" | "desc";
@@ -20,6 +21,7 @@ const COLUMNS: { key: SortKey; label: string }[] = [
     { key: "tipo_asentamiento", label: "Tipo Asent." },
     { key: "codigo_postal", label: "C.P." },
     { key: "num_exterior", label: "Núm. Ext." },
+    { key: "visibility", label: "Visibilidad" },
 ];
 
 const BADGE_TONES: Record<string, BadgeTone> = {
@@ -60,9 +62,15 @@ function formatValue(key: SortKey, value: unknown): string {
 export default function InmueblesTable({
     inmuebles = [],
     onDelete,
+    onVisibilityChange,
+    canManage,
+    savingVisibilityId,
 }: {
     inmuebles?: Inmueble[];
     onDelete?: (inmueble: Inmueble) => void;
+    onVisibilityChange?: (inmueble: Inmueble, visibility: "public" | "private") => void;
+    canManage?: (inmueble: Inmueble) => boolean;
+    savingVisibilityId?: number | bigint | null;
 }) {
     const [sortKey, setSortKey] = useState<SortKey>("id");
     const [sortDir, setSortDir] = useState<SortDir>("asc");
@@ -139,6 +147,43 @@ export default function InmueblesTable({
                                     const raw = item[col.key];
                                     const isBadge =
                                         col.key === "tipo" || col.key === "contrato";
+
+                                    if (col.key === "visibility") {
+                                        const editable =
+                                            onVisibilityChange != null &&
+                                            (canManage?.(item) ?? true);
+                                        return (
+                                            <td
+                                                key={col.key}
+                                                className="whitespace-nowrap px-4 py-3 text-foreground first:pl-5"
+                                            >
+                                                {editable ? (
+                                                    <Select
+                                                        value={item.visibility}
+                                                        onChange={(e) =>
+                                                            onVisibilityChange?.(
+                                                                item,
+                                                                e.target.value as "public" | "private",
+                                                            )
+                                                        }
+                                                        disabled={savingVisibilityId === item.id}
+                                                        className="h-9 w-32 text-sm"
+                                                        aria-label={`Visibilidad del inmueble ${item.id}`}
+                                                    >
+                                                        <option value="public">Público</option>
+                                                        <option value="private">Privado</option>
+                                                    </Select>
+                                                ) : (
+                                                    <Badge
+                                                        tone={item.visibility === "public" ? "success" : "neutral"}
+                                                    >
+                                                        {item.visibility === "public" ? "Público" : "Privado"}
+                                                    </Badge>
+                                                )}
+                                            </td>
+                                        );
+                                    }
+
                                     return (
                                         <td
                                             key={col.key}
@@ -174,7 +219,7 @@ export default function InmueblesTable({
                                         >
                                             <EditIcon size={16} />
                                         </Link>
-                                        {onDelete && (
+                                        {onDelete && (canManage?.(item) ?? true) && (
                                             <button
                                                 type="button"
                                                 onClick={() => onDelete(item)}

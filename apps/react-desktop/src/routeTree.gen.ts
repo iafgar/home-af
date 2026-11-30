@@ -18,6 +18,7 @@ import { Route as DashAuthenticatedRouteImport } from './routes/dash/_authentica
 import { Route as HiddenInmueblesIndexRouteImport } from './routes/_hidden/inmuebles.index'
 import { Route as DashAuthenticatedUsersRouteImport } from './routes/dash/_authenticated/users'
 import { Route as DashAuthenticatedUploadsRouteImport } from './routes/dash/_authenticated/uploads'
+import { Route as DashAuthenticatedPapeleraRouteImport } from './routes/dash/_authenticated/papelera'
 import { Route as DashAuthenticatedAccountRouteImport } from './routes/dash/_authenticated/account'
 import { Route as HiddenInmueblesIdRouteImport } from './routes/_hidden/inmuebles.$id'
 import { Route as DashAuthenticatedInmueblesNuevoRouteImport } from './routes/dash/_authenticated/inmuebles.nuevo'
@@ -68,6 +69,12 @@ const DashAuthenticatedUploadsRoute =
     path: '/uploads',
     getParentRoute: () => DashAuthenticatedRoute,
   } as any)
+const DashAuthenticatedPapeleraRoute =
+  DashAuthenticatedPapeleraRouteImport.update({
+    id: '/papelera',
+    path: '/papelera',
+    getParentRoute: () => DashAuthenticatedRoute,
+  } as any)
 const DashAuthenticatedAccountRoute =
   DashAuthenticatedAccountRouteImport.update({
     id: '/account',
@@ -105,6 +112,7 @@ export interface FileRoutesByFullPath {
   '/dash/': typeof DashIndexRoute
   '/inmuebles/$id': typeof HiddenInmueblesIdRoute
   '/dash/account': typeof DashAuthenticatedAccountRoute
+  '/dash/papelera': typeof DashAuthenticatedPapeleraRoute
   '/dash/uploads': typeof DashAuthenticatedUploadsRoute
   '/dash/users': typeof DashAuthenticatedUsersRoute
   '/inmuebles/': typeof HiddenInmueblesIndexRoute
@@ -118,6 +126,7 @@ export interface FileRoutesByTo {
   '/': typeof HiddenIndexRoute
   '/inmuebles/$id': typeof HiddenInmueblesIdRoute
   '/dash/account': typeof DashAuthenticatedAccountRoute
+  '/dash/papelera': typeof DashAuthenticatedPapeleraRoute
   '/dash/uploads': typeof DashAuthenticatedUploadsRoute
   '/dash/users': typeof DashAuthenticatedUsersRoute
   '/inmuebles': typeof HiddenInmueblesIndexRoute
@@ -135,6 +144,7 @@ export interface FileRoutesById {
   '/dash/': typeof DashIndexRoute
   '/_hidden/inmuebles/$id': typeof HiddenInmueblesIdRoute
   '/dash/_authenticated/account': typeof DashAuthenticatedAccountRoute
+  '/dash/_authenticated/papelera': typeof DashAuthenticatedPapeleraRoute
   '/dash/_authenticated/uploads': typeof DashAuthenticatedUploadsRoute
   '/dash/_authenticated/users': typeof DashAuthenticatedUsersRoute
   '/_hidden/inmuebles/': typeof HiddenInmueblesIndexRoute
@@ -151,6 +161,7 @@ export interface FileRouteTypes {
     | '/dash/'
     | '/inmuebles/$id'
     | '/dash/account'
+    | '/dash/papelera'
     | '/dash/uploads'
     | '/dash/users'
     | '/inmuebles/'
@@ -164,6 +175,7 @@ export interface FileRouteTypes {
     | '/'
     | '/inmuebles/$id'
     | '/dash/account'
+    | '/dash/papelera'
     | '/dash/uploads'
     | '/dash/users'
     | '/inmuebles'
@@ -180,6 +192,7 @@ export interface FileRouteTypes {
     | '/dash/'
     | '/_hidden/inmuebles/$id'
     | '/dash/_authenticated/account'
+    | '/dash/_authenticated/papelera'
     | '/dash/_authenticated/uploads'
     | '/dash/_authenticated/users'
     | '/_hidden/inmuebles/'
@@ -258,6 +271,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashAuthenticatedUploadsRouteImport
       parentRoute: typeof DashAuthenticatedRoute
     }
+    '/dash/_authenticated/papelera': {
+      id: '/dash/_authenticated/papelera'
+      path: '/papelera'
+      fullPath: '/dash/papelera'
+      preLoaderRoute: typeof DashAuthenticatedPapeleraRouteImport
+      parentRoute: typeof DashAuthenticatedRoute
+    }
     '/dash/_authenticated/account': {
       id: '/dash/_authenticated/account'
       path: '/account'
@@ -313,6 +333,7 @@ const HiddenRouteWithChildren =
 
 interface DashAuthenticatedRouteChildren {
   DashAuthenticatedAccountRoute: typeof DashAuthenticatedAccountRoute
+  DashAuthenticatedPapeleraRoute: typeof DashAuthenticatedPapeleraRoute
   DashAuthenticatedUploadsRoute: typeof DashAuthenticatedUploadsRoute
   DashAuthenticatedUsersRoute: typeof DashAuthenticatedUsersRoute
   DashAuthenticatedInmueblesListaRoute: typeof DashAuthenticatedInmueblesListaRoute
@@ -322,6 +343,7 @@ interface DashAuthenticatedRouteChildren {
 
 const DashAuthenticatedRouteChildren: DashAuthenticatedRouteChildren = {
   DashAuthenticatedAccountRoute: DashAuthenticatedAccountRoute,
+  DashAuthenticatedPapeleraRoute: DashAuthenticatedPapeleraRoute,
   DashAuthenticatedUploadsRoute: DashAuthenticatedUploadsRoute,
   DashAuthenticatedUsersRoute: DashAuthenticatedUsersRoute,
   DashAuthenticatedInmueblesListaRoute: DashAuthenticatedInmueblesListaRoute,

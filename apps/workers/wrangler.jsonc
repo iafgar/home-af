@@ -10,7 +10,19 @@
   // En producción: `wrangler secret put JWT_SECRET` (esta var de desarrollo se ignora al deployar
   // si existe el secret con el mismo nombre).
   "vars": {
-    "JWT_SECRET": "dev-secret-cambiar-en-produccion"
+    "JWT_SECRET": "dev-secret-cambiar-en-produccion",
+    // Secreto del endpoint interno de purga. En producción:
+    // `wrangler secret put PURGE_SECRET`.
+    "PURGE_SECRET": "dev-purge-secret-cambiar-en-produccion",
+    // Gracia antes del borrado físico (7 días). En desarrollo/pruebas se
+    // puede sobrescribir con el body {"grace_seconds": 0}.
+    "PURGE_GRACE_SECONDS": "604800"
+  },
+
+  // Purga física diaria (04:00 UTC). La misma lógica se expone en
+  // POST /api/v1/internal/purge para invocaciones manuales/externas.
+  "triggers": {
+    "crons": ["0 4 * * *"]
   },
 
   "d1_databases": [

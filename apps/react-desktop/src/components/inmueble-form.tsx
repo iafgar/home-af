@@ -29,7 +29,7 @@ function parseKeywordsInput(raw: string): string[] {
 }
 
 const EmptyInmuebleInput: InmuebleFormState = {
-    status: "public", tipo: "casa", contrato: "venta", area00: 0, precio00: 0,
+    visibility: "public", tipo: "casa", contrato: "venta", area00: 0, precio00: 0,
     estado: "", municipio: "", codigo_postal: "", asentamiento: "",
     tipo_asentamiento: "", num_exterior: "", num_interior: undefined,
     keywords: [],
@@ -486,7 +486,7 @@ export function InmuebleForm({
                 <div className="flex flex-col gap-7">
                     {/* Información general */}
                     <FormSection title="Información general">
-                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                             <Field label="Tipo">
                                 <Select value={form.tipo} onChange={set("tipo")}>
                                     {TIPOS.map((t) => <option key={t} value={t}>{t}</option>)}
@@ -496,6 +496,12 @@ export function InmuebleForm({
                                 <Select value={form.contrato} onChange={set("contrato")}>
                                     <option value="venta">venta</option>
                                     <option value="renta">renta</option>
+                                </Select>
+                            </Field>
+                            <Field label="Visibilidad">
+                                <Select value={form.visibility} onChange={set("visibility")}>
+                                    <option value="public">Público</option>
+                                    <option value="private">Privado</option>
                                 </Select>
                             </Field>
                         </div>
@@ -762,8 +768,11 @@ export function InmuebleForm({
                     <Button variant="secondary" onClick={handleCancel}>
                         Cancelar
                     </Button>
-                    <Button onClick={handleGuardar}>
-                        Guardar inmueble
+                    <Button
+                        variant={form.visibility === "public" ? "success" : "primary"}
+                        onClick={handleGuardar}
+                    >
+                        {form.visibility === "public" ? "Publicar cambios" : "Guardar cambios"}
                     </Button>
                 </div>
             </Card>

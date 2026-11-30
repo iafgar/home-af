@@ -1,14 +1,21 @@
 import { Hono } from "hono";
-import { inmuebleInputSchema, inmuebleSearchSchema, type Inmueble, type InmuebleInput } from "../shared";
+import {
+    inmuebleInputSchema,
+    inmuebleSearchSchema,
+    inmuebleVisibilityUpdateSchema,
+    type Inmueble,
+    type InmuebleInput,
+} from "../shared";
 import { mapIssues } from "../validation";
 import { requireAuth, optionalAuth, type AppEnv } from "../middleware/auth";
 import { normalizarTexto } from "../normalize";
+import { imageIdsFromPublicacion, referencedUploadIds } from "../purge";
 
 const inmuebles = new Hono<AppEnv>();
 
 // Columnas planas de la tabla; publicacion/keywords son JSON y se parsean al
 // devolver. Las columnas *_norm son internas de búsqueda y no se retornan.
-const SELECT_COLUMNS = `id, user_id, status, tipo, contrato, publicacion,
+const SELECT_COLUMNS = `id, user_id, visibility, tipo, contrato, publicacion,
     area00, precio00, estado, municipio, codigo_postal, asentamiento, tipo_asentamiento,
     num_exterior, num_interior, keywords,
     metros_construidos00, num_areas, num_recamaras, num_banos, num_cocheras, num_piscinas,
@@ -56,7 +63,7 @@ function inmuebleValues(
     const norms = normValues(data);
     return {
         columns: [
-            "user_id", "status", "tipo", "contrato", "publicacion",
+            "user_id", "visibility", "tipo", "contrato", "publicacion",
             "area00", "precio00", "estado", "municipio", "codigo_postal",
             "asentamiento", "tipo_asentamiento", "num_exterior", "num_interior",
             "keywords", "search_norm", "estado_norm", "municipio_norm",
@@ -66,7 +73,7 @@ function inmuebleValues(
             "regimen_propiedad", "uso_suelo", "metros_frente00", "metros_fondo00",
         ],
         values: [
-            userId, data.status, data.tipo, data.contrato, JSON.stringify(data.publicacion),
+            userId, data.visibility, data.tipo, data.contrato, JSON.stringify(data.publicacion),
             data.area00, data.precio00, data.estado, data.municipio, data.codigo_postal,
             data.asentamiento, data.tipo_asentamiento, data.num_exterior, data.num_interior ?? null,
             JSON.stringify(data.keywords ?? []), norms.search_norm, norms.estado_norm, norms.municipio_norm,
@@ -91,7 +98,7 @@ function placeholders(n: number): string {
 }
 
 // GET /api/v1/inmuebles/list  (público puro)
-// SIEMPRE devuelve solo status='public', sin importar la sesión: la página
+// SIEMPRE devuelve solo visibility='public', sin importar la sesión: la página
 // pública nunca puede contaminarse con drafts/privados. Acepta los filtros
 // del buscador como query params (todos opcionales).
 // → { success, inmuebles: Inmueble[] }
@@ -112,7 +119,7 @@ inmuebles.get("/list", async (c) => {
     const filters = parsed.data;
 
     // WHERE dinámico: SIEMPRE base 'public' + binds parametrizados.
-    const clauses: string[] = ["status = 'public'"];
+    const clauses: string[] = ["visibility = 'public'"];
     const values: (string | number)[] = [];
 
     if (filters.q != null) {
@@ -170,7 +177,7 @@ inmuebles.get("/list", async (c) => {
 // → { success, inmuebles: Inmueble[] }
 inmuebles.get("/list/all", requireAuth, async (c) => {
     const { results } = await c.env.DB.prepare(
-        `SELECT ${SELECT_COLUMNS} FROM inmuebles WHERE status != 'to_delete' ORDER BY updated_at DESC, id DESC`,
+        `SELECT ${SELECT_COLUMNS} FROM inmuebles WHERE visibility != 'to_delete' ORDER BY updated_at DESC, id DESC`,
     ).all<InmuebleRow>();
     return c.json({ success: true, inmuebles: results.map(rowToInmueble) });
 });
@@ -186,7 +193,7 @@ inmuebles.get("/:id", optionalAuth, async (c) => {
     }
 
     const row = await c.env.DB.prepare(
-        `SELECT ${SELECT_COLUMNS} FROM inmuebles WHERE id = ? AND status != 'to_delete'`,
+        `SELECT ${SELECT_COLUMNS} FROM inmuebles WHERE id = ? AND visibility != 'to_delete'`,
     )
         .bind(id)
         .first<InmuebleRow>();
@@ -194,7 +201,7 @@ inmuebles.get("/:id", optionalAuth, async (c) => {
     if (row == null) {
         return c.json({ success: false, message: "Inmueble no encontrado." }, 404);
     }
-    if (c.get("user") == null && row.status !== "public") {
+    if (c.get("user") == null && row.visibility !== "public") {
         return c.json({ success: false, message: "Inmueble no encontrado." }, 404);
     }
 
@@ -222,6 +229,18 @@ inmuebles.post("/new", requireAuth, async (c) => {
         .bind(...values)
         .run();
 
+    // Si el inmueble reutiliza imágenes que estaban marcadas para purga, se
+    // restauran: vuelven a tener una referencia viva.
+    const imageIds = imageIdsFromPublicacion(parsed.data.publicacion);
+    if (imageIds.length > 0) {
+        await c.env.DB.prepare(
+            `UPDATE uploads SET visibility = 'public', deleted_at = NULL
+             WHERE visibility = 'to_delete' AND id IN (${placeholders(imageIds.length)})`,
+        )
+            .bind(...imageIds)
+            .run();
+    }
+
     return c.json({ success: true, id: result.meta.last_row_id }, 201);
 });
 
@@ -235,9 +254,11 @@ inmuebles.put("/:id", requireAuth, async (c) => {
         return c.json({ success: false, message: "Id inválido." }, 400);
     }
 
-    const existing = await c.env.DB.prepare("SELECT user_id FROM inmuebles WHERE id = ?")
+    const existing = await c.env.DB.prepare(
+        "SELECT user_id, publicacion FROM inmuebles WHERE id = ? AND visibility != 'to_delete'",
+    )
         .bind(id)
-        .first<{ user_id: number }>();
+        .first<{ user_id: number; publicacion: string }>();
     if (existing == null) {
         return c.json({ success: false, message: "Inmueble no encontrado." }, 404);
     }
@@ -254,25 +275,65 @@ inmuebles.put("/:id", requireAuth, async (c) => {
         );
     }
 
+    let oldPublicacion: unknown = null;
+    try {
+        oldPublicacion = JSON.parse(existing.publicacion);
+    } catch {
+        // JSON corrupto: no hay imágenes viejas que marcar.
+    }
+
     const { columns, values } = inmuebleValues(existing.user_id, parsed.data);
     const assignments = columns.map((col) => `${col} = ?`).join(", ");
     values.push(id);
 
-    await c.env.DB.prepare(
-        `UPDATE inmuebles SET ${assignments}, updated_at = unixepoch() WHERE id = ?`,
-    )
-        .bind(...values)
-        .run();
+    const statements = [
+        c.env.DB.prepare(
+            `UPDATE inmuebles SET ${assignments}, updated_at = unixepoch() WHERE id = ?`,
+        ).bind(...values),
+    ];
+
+    // Imágenes que este inmueble dejó de usar al editar: si ningún otro
+    // inmueble vivo las referencia, se marcan para purga.
+    const newIds = imageIdsFromPublicacion(parsed.data.publicacion);
+    const newIdSet = new Set(newIds);
+    const removedIds = imageIdsFromPublicacion(oldPublicacion)
+        .filter((imgId) => !newIdSet.has(imgId));
+
+    if (removedIds.length > 0) {
+        // Se excluye este inmueble de la consulta: en BD todavía apunta a las
+        // imágenes viejas, pero el UPDATE de arriba está por reemplazarlas.
+        const referenced = await referencedUploadIds(c.env.DB, id);
+        const toMark = removedIds.filter((imgId) => !referenced.has(imgId));
+        if (toMark.length > 0) {
+            statements.push(
+                c.env.DB.prepare(
+                    `UPDATE uploads SET visibility = 'to_delete', deleted_at = COALESCE(deleted_at, unixepoch())
+                     WHERE id IN (${placeholders(toMark.length)})`,
+                ).bind(...toMark),
+            );
+        }
+    }
+
+    // Si una imagen vuelve a usarse después de haber sido marcada, se restaura.
+    if (newIds.length > 0) {
+        statements.push(
+            c.env.DB.prepare(
+                `UPDATE uploads SET visibility = 'public', deleted_at = NULL
+                 WHERE visibility = 'to_delete' AND id IN (${placeholders(newIds.length)})`,
+            ).bind(...newIds),
+        );
+    }
+
+    await c.env.DB.batch(statements);
 
     return c.json({ success: true, id });
 });
 
-// DELETE /api/v1/inmuebles/:id  (Bearer)
-// Borrado lógico: marca status='to_delete' para que el inmueble desaparezca de
-// los listados y del detalle sin perder la fila (ni sus imágenes asociadas).
-// Solo el dueño o un admin pueden eliminarlo.
-// → { success, id } | { success: false, message }
-inmuebles.delete("/:id", requireAuth, async (c) => {
+// PUT /api/v1/inmuebles/:id/visibility  (Bearer + { visibility })
+// Cambio rápido desde el dashboard, sin reenviar el formulario completo.
+// Solo public/private: mover a la papelera es DELETE /:id.
+// → { success, id, visibility } | { success: false, message, errors }
+inmuebles.put("/:id/visibility", requireAuth, async (c) => {
     const user = c.get("user");
     const id = Number(c.req.param("id"));
     if (!Number.isInteger(id)) {
@@ -280,7 +341,7 @@ inmuebles.delete("/:id", requireAuth, async (c) => {
     }
 
     const existing = await c.env.DB.prepare(
-        "SELECT user_id FROM inmuebles WHERE id = ? AND status != 'to_delete'",
+        "SELECT user_id FROM inmuebles WHERE id = ? AND visibility != 'to_delete'",
     )
         .bind(id)
         .first<{ user_id: number }>();
@@ -291,11 +352,79 @@ inmuebles.delete("/:id", requireAuth, async (c) => {
         return c.json({ success: false, message: "No autorizado." }, 403);
     }
 
+    const body = await c.req.json().catch(() => null);
+    const parsed = inmuebleVisibilityUpdateSchema.safeParse(body);
+    if (!parsed.success) {
+        return c.json(
+            { success: false, message: "Visibilidad inválida.", errors: mapIssues(parsed.error) },
+            400,
+        );
+    }
+
     await c.env.DB.prepare(
-        "UPDATE inmuebles SET status = 'to_delete', updated_at = unixepoch() WHERE id = ?",
+        "UPDATE inmuebles SET visibility = ?, updated_at = unixepoch() WHERE id = ?",
+    )
+        .bind(parsed.data.visibility, id)
+        .run();
+
+    return c.json({ success: true, id, visibility: parsed.data.visibility });
+});
+
+// DELETE /api/v1/inmuebles/:id  (Bearer)
+// Borrado en dos fases (fase 1): marca el inmueble y sus imágenes huérfanas
+// como visibility='to_delete' para que desaparezcan de listados, detalle y
+// biblioteca. La purga física (R2 + D1) la hace el cron/endpoint interno.
+// Solo el dueño o un admin pueden eliminarlo.
+// → { success, id } | { success: false, message }
+inmuebles.delete("/:id", requireAuth, async (c) => {
+    const user = c.get("user");
+    const id = Number(c.req.param("id"));
+    if (!Number.isInteger(id)) {
+        return c.json({ success: false, message: "Id inválido." }, 400);
+    }
+
+    const existing = await c.env.DB.prepare(
+        "SELECT user_id, publicacion FROM inmuebles WHERE id = ? AND visibility != 'to_delete'",
     )
         .bind(id)
-        .run();
+        .first<{ user_id: number; publicacion: string }>();
+    if (existing == null) {
+        return c.json({ success: false, message: "Inmueble no encontrado." }, 404);
+    }
+    if (existing.user_id !== user?.sub && user?.role !== "admin") {
+        return c.json({ success: false, message: "No autorizado." }, 403);
+    }
+
+    let publicacion: unknown = null;
+    try {
+        publicacion = JSON.parse(existing.publicacion);
+    } catch {
+        // JSON corrupto: no hay imágenes que marcar.
+    }
+
+    const imageIds = imageIdsFromPublicacion(publicacion);
+    // Las imágenes se pueden reutilizar entre inmuebles: solo se marcan las
+    // que ningún otro inmueble vivo referencia.
+    const referenced = imageIds.length > 0
+        ? await referencedUploadIds(c.env.DB, id)
+        : new Set<number>();
+    const toMark = imageIds.filter((imgId) => !referenced.has(imgId));
+
+    const statements = [
+        c.env.DB.prepare(
+            "UPDATE inmuebles SET visibility = 'to_delete', updated_at = unixepoch() WHERE id = ?",
+        ).bind(id),
+    ];
+    if (toMark.length > 0) {
+        statements.push(
+            c.env.DB.prepare(
+                `UPDATE uploads SET visibility = 'to_delete', deleted_at = COALESCE(deleted_at, unixepoch())
+                 WHERE id IN (${placeholders(toMark.length)})`,
+            ).bind(...toMark),
+        );
+    }
+
+    await c.env.DB.batch(statements);
 
     return c.json({ success: true, id });
 });

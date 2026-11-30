@@ -13,7 +13,7 @@ VALUES (
 
 -- Inmueble de ejemplo publicado (aparece en la página pública).
 INSERT OR IGNORE INTO inmuebles (
-    id, user_id, status, tipo, contrato, publicacion, keywords,
+    id, user_id, visibility, tipo, contrato, publicacion, keywords,
     area00, precio00, estado, municipio, codigo_postal, asentamiento, tipo_asentamiento,
     num_exterior, num_interior,
     metros_construidos00, num_areas, num_recamaras, num_banos, num_cocheras, num_piscinas
@@ -26,14 +26,14 @@ INSERT OR IGNORE INTO inmuebles (
     9500, 3, 3, 2, 1, NULL
 );
 
--- Inmueble en borrador: NO debe aparecer en GET /inmuebles/list (solo status=public).
+-- Inmueble privado: NO debe aparecer en GET /inmuebles/list (solo visibility=public).
 INSERT OR IGNORE INTO inmuebles (
-    id, user_id, status, tipo, contrato, publicacion, keywords,
+    id, user_id, visibility, tipo, contrato, publicacion, keywords,
     area00, precio00, estado, municipio, codigo_postal, asentamiento, tipo_asentamiento,
     num_exterior, num_interior,
     regimen_propiedad, uso_suelo, metros_frente00, metros_fondo00
 ) VALUES (
-    2, 1, 'draft', 'terreno', 'renta',
+    2, 1, 'private', 'terreno', 'renta',
     '{"portada":0,"titulo":"Terreno plano en zona de crecimiento","descripcion":"Terreno plano, listo para construir, con todos los servicios en la calle.","contacto":{"nombre":"Home Asesores","telefono":"555-123-4567"},"carrusel":[]}',
     '["esquina","agua","vigilancia"]',
     45000, 8000000, 'Querétaro', 'Corregidora', '76900', 'Juriquilla', 'Fraccionamiento',

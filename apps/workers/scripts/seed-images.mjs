@@ -270,7 +270,7 @@ async function ensureUpload(filePath, manifest) {
 function buildInmueble(demo, imageIds) {
     const [portada, ...carrusel] = imageIds;
     const base = {
-        status: "public",
+        visibility: "public",
         tipo: demo.tipo,
         contrato: demo.contrato,
         publicacion: {

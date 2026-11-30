@@ -1,10 +1,8 @@
 import { Hono } from "hono";
 import { requireAuth, type AppEnv } from "../middleware/auth";
+import { r2Key } from "../storage";
 
 const uploads = new Hono<AppEnv>();
-
-// El contenido vive en R2 bajo la clave "uploads/<id>" (id de la fila en D1).
-const r2Key = (id: number) => `uploads/${id}`;
 
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // 10 MB
 
@@ -12,7 +10,7 @@ const MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // 10 MB
 // → { success, uploads: Upload[] }
 uploads.get("/list", requireAuth, async (c) => {
     const { results } = await c.env.DB.prepare(
-        "SELECT id, user_id, status, mime_type, size FROM uploads WHERE status != 'to_delete' ORDER BY id DESC",
+        "SELECT id, user_id, visibility, mime_type, size FROM uploads WHERE visibility != 'to_delete' ORDER BY id DESC",
     ).all();
     return c.json({ success: true, uploads: results });
 });
@@ -40,7 +38,7 @@ uploads.post("/new", requireAuth, async (c) => {
 
     // Primero la fila en D1 para obtener el id (y con él, la clave de R2).
     const insert = await c.env.DB.prepare(
-        "INSERT INTO uploads (user_id, status, mime_type, size) VALUES (?, 'public', ?, ?)",
+        "INSERT INTO uploads (user_id, visibility, mime_type, size) VALUES (?, 'public', ?, ?)",
     )
         .bind(user?.sub, mime_type, file.size)
         .run();
@@ -61,7 +59,7 @@ uploads.post("/new", requireAuth, async (c) => {
     return c.json(
         {
             success: true,
-            uploads: { id, user_id: user?.sub, status: "public", mime_type, size: file.size },
+            uploads: { id, user_id: user?.sub, visibility: "public", mime_type, size: file.size },
         },
         201,
     );
@@ -76,7 +74,7 @@ uploads.get("/:id", async (c) => {
     }
 
     const row = await c.env.DB.prepare(
-        "SELECT id, mime_type FROM uploads WHERE id = ? AND status != 'to_delete'",
+        "SELECT id, mime_type FROM uploads WHERE id = ? AND visibility != 'to_delete'",
     )
         .bind(id)
         .first<{ id: number; mime_type: string }>();

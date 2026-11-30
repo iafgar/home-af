@@ -10,6 +10,9 @@ BASE="http://localhost:3000/api/v1"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
+# Secreto del endpoint interno de purga (wrangler.jsonc en dev).
+PURGE_TOKEN="${PURGE_TOKEN:-dev-purge-secret-cambiar-en-produccion}"
+
 # PNG de 1x1 (base64 — evita problemas de escapado de bytes con printf).
 echo 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==' | base64 -d > "$TMP/pixel.png"
 
@@ -60,6 +63,50 @@ inlist() { # inlist "<ids>" <id> → incluido | ausente
         *" $2 "*) echo "incluido" ;;
         *) echo "ausente" ;;
     esac
+}
+
+# Ids de un listado de uploads:  echo "$json" | upload_ids
+upload_ids() {
+    node -e '
+        let d = ""; process.stdin.on("data", (c) => (d += c));
+        process.stdin.on("end", () => {
+            try {
+                const o = JSON.parse(d);
+                console.log(o.uploads.map((u) => u.id).join(" "));
+            } catch { console.log("error"); }
+        });'
+}
+
+# Ids de una sección de la papelera:  echo "$json" | trash_ids inmuebles
+trash_ids() {
+    node -e '
+        let d = ""; process.stdin.on("data", (c) => (d += c));
+        process.stdin.on("end", () => {
+            try {
+                const o = JSON.parse(d);
+                console.log((o[process.argv[1]] ?? []).map((x) => x.id).join(" "));
+            } catch { console.log("error"); }
+        });' "$1"
+}
+
+# JSON de una casa mínima que usa <upload_id> como portada y carrusel.
+# Si upload_id = 0, el inmueble no referencia ninguna imagen.
+casa_json() { # casa_json <titulo> <upload_id>
+    node -e '
+        console.log(JSON.stringify({
+            tipo: "casa", visibility: "public", contrato: "venta",
+            publicacion: {
+                portada: Number(process.argv[2]),
+                titulo: process.argv[1],
+                descripcion: "Inmueble de prueba del smoke test.",
+                contacto: { nombre: "Smoke", email: "smoke@home-af.local" },
+                carrusel: [{ imagen_id: Number(process.argv[2]) }],
+            },
+            area00: 10000, precio00: 1000000, estado: "Querétaro",
+            municipio: "Querétaro", codigo_postal: "50000",
+            asentamiento: "Centro", tipo_asentamiento: "Colonia",
+            num_exterior: "1", metros_construidos00: 8000, num_areas: 1,
+        }));' "$1" "$2"
 }
 
 echo "== users =="
@@ -136,7 +183,7 @@ echo "== inmuebles =="
 
 # Casa publicada (texto con acentos y keywords con ñ para probar la
 # normalización de la búsqueda)
-CASA_JSON='{"tipo":"casa","status":"public","contrato":"venta","publicacion":{"portada":0,"titulo":"Casa smoke","descripcion":"Casa de prueba del smoke test con jardín.","contacto":{"nombre":"Smoke","email":"smoke@home-af.local"},"carrusel":[]},"area00":10000,"precio00":1000000,"estado":"Querétaro","municipio":"Querétaro","codigo_postal":"50000","asentamiento":"Downtown","tipo_asentamiento":"Colonia","num_exterior":"42","keywords":["baño completo","montaña"],"metros_construidos00":8000,"num_areas":2,"num_recamaras":2,"num_banos":1}'
+CASA_JSON='{"tipo":"casa","visibility":"public","contrato":"venta","publicacion":{"portada":0,"titulo":"Casa smoke","descripcion":"Casa de prueba del smoke test con jardín.","contacto":{"nombre":"Smoke","email":"smoke@home-af.local"},"carrusel":[]},"area00":10000,"precio00":1000000,"estado":"Querétaro","municipio":"Querétaro","codigo_postal":"50000","asentamiento":"Downtown","tipo_asentamiento":"Colonia","num_exterior":"42","keywords":["baño completo","montaña"],"metros_construidos00":8000,"num_areas":2,"num_recamaras":2,"num_banos":1}'
 NEW_BODY=$(curl -s -X POST "$BASE/inmuebles/new" \
     -b "$JAR" -H "Content-Type: application/json" \
     -d "$CASA_JSON")
@@ -144,11 +191,11 @@ code "POST /inmuebles/new (casa)" "true" "$NEW_BODY"
 CASA_ID=$(echo "$NEW_BODY" | jpath id)
 
 # Draft (no debe salir en el listado público)
-DRAFT_JSON='{"tipo":"terreno","status":"draft","contrato":"renta","publicacion":{"portada":0,"titulo":"Terreno smoke","descripcion":"Terreno de prueba.","contacto":{"nombre":"Smoke","telefono":"555"},"carrusel":[]},"area00":5000,"precio00":50000,"estado":"Edo. Mex.","municipio":"Toluca","codigo_postal":"50000","asentamiento":"Downtown","tipo_asentamiento":"Colonia","num_exterior":"S/N","regimen_propiedad":"Privada","uso_suelo":"Habitacional","metros_frente00":1000,"metros_fondo00":2000}'
-DRAFT_BODY=$(curl -s -X POST "$BASE/inmuebles/new" \
+PRIV_JSON='{"tipo":"terreno","visibility":"private","contrato":"renta","publicacion":{"portada":0,"titulo":"Terreno smoke","descripcion":"Terreno de prueba.","contacto":{"nombre":"Smoke","telefono":"555"},"carrusel":[]},"area00":5000,"precio00":50000,"estado":"Edo. Mex.","municipio":"Toluca","codigo_postal":"50000","asentamiento":"Downtown","tipo_asentamiento":"Colonia","num_exterior":"S/N","regimen_propiedad":"Privada","uso_suelo":"Habitacional","metros_frente00":1000,"metros_fondo00":2000}'
+PRIV_BODY=$(curl -s -X POST "$BASE/inmuebles/new" \
     -b "$JAR" -H "Content-Type: application/json" \
-    -d "$DRAFT_JSON")
-DRAFT_ID=$(echo "$DRAFT_BODY" | jpath id)
+    -d "$PRIV_JSON")
+PRIV_ID=$(echo "$PRIV_BODY" | jpath id)
 
 # Listado público: solo los publicados
 LIST_INM=$(curl -s "$BASE/inmuebles/list")
@@ -162,24 +209,24 @@ LIST_IDS=$(echo "$LIST_INM" | node -e '
         } catch { console.log("error"); }
     });' "$CASA_ID")
 check "list incluye la casa publicada" "incluido" "$LIST_IDS"
-DRAFT_IN_LIST=$(echo "$LIST_INM" | node -e '
+PRIV_IN_LIST=$(echo "$LIST_INM" | node -e '
     let d = ""; process.stdin.on("data", (c) => (d += c));
     process.stdin.on("end", () => {
         try {
             const o = JSON.parse(d);
             console.log(o.inmuebles.some((i) => i.id === Number(process.argv[1])) ? "incluido" : "ausente");
         } catch { console.log("error"); }
-    });' "$DRAFT_ID")
-check "list NO incluye el draft" "ausente" "$DRAFT_IN_LIST"
+    });' "$PRIV_ID")
+check "list NO incluye el inmueble privado" "ausente" "$PRIV_IN_LIST"
 
-# Detalle: anónimo solo ve públicos; autenticado ve drafts
-GET_DRAFT_CODE=$(curl -s -o /dev/null -w '%{http_code}' "$BASE/inmuebles/$DRAFT_ID")
-check "GET draft anónimo → HTTP 404" "404" "$GET_DRAFT_CODE"
-GET_DRAFT_AUTH=$(curl -s "$BASE/inmuebles/$DRAFT_ID" -b "$JAR")
-code "GET draft autenticado" "true" "$GET_DRAFT_AUTH"
+# Detalle: anónimo solo ve públicos; autenticado ve privados
+GET_PRIV_CODE=$(curl -s -o /dev/null -w '%{http_code}' "$BASE/inmuebles/$PRIV_ID")
+check "GET privado anónimo → HTTP 404" "404" "$GET_PRIV_CODE"
+GET_PRIV_AUTH=$(curl -s "$BASE/inmuebles/$PRIV_ID" -b "$JAR")
+code "GET privado autenticado" "true" "$GET_PRIV_AUTH"
 
 # Validación: casa sin metros_construidos00 debe fallar
-INVALID_JSON='{"tipo":"casa","status":"draft","contrato":"venta","publicacion":{"portada":0,"titulo":"x","descripcion":"x","contacto":{"nombre":"x"}},"area00":1,"precio00":1,"estado":"x","municipio":"x","codigo_postal":"x","asentamiento":"x","tipo_asentamiento":"x","num_exterior":"x","num_areas":1}'
+INVALID_JSON='{"tipo":"casa","visibility":"private","contrato":"venta","publicacion":{"portada":0,"titulo":"x","descripcion":"x","contacto":{"nombre":"x"}},"area00":1,"precio00":1,"estado":"x","municipio":"x","codigo_postal":"x","asentamiento":"x","tipo_asentamiento":"x","num_exterior":"x","num_areas":1}'
 INVALID_BODY=$(curl -s -X POST "$BASE/inmuebles/new" \
     -b "$JAR" -H "Content-Type: application/json" \
     -d "$INVALID_JSON")
@@ -205,14 +252,14 @@ echo "== listados separados =="
 # El listado público ya no depende de la sesión: con Bearer válido sigue solo public
 LIST_TOKEN=$(curl -s "$BASE/inmuebles/list" -b "$JAR")
 code "list con Bearer sigue funcionando" "true" "$LIST_TOKEN"
-check "list con Bearer NO incluye el draft (sin contaminación)" "ausente" "$(inlist "$(echo "$LIST_TOKEN" | list_ids)" "$DRAFT_ID")"
+check "list con Bearer NO incluye el privado (sin contaminación)" "ausente" "$(inlist "$(echo "$LIST_TOKEN" | list_ids)" "$PRIV_ID")"
 
 # list/all: dashboard
 ALL_CODE=$(curl -s -o /dev/null -w '%{http_code}' "$BASE/inmuebles/list/all")
 check "list/all sin token → HTTP 401" "401" "$ALL_CODE"
 LIST_ALL=$(curl -s "$BASE/inmuebles/list/all" -b "$JAR")
 code "list/all autenticado" "true" "$LIST_ALL"
-check "list/all incluye el draft" "incluido" "$(inlist "$(echo "$LIST_ALL" | list_ids)" "$DRAFT_ID")"
+check "list/all incluye el privado" "incluido" "$(inlist "$(echo "$LIST_ALL" | list_ids)" "$PRIV_ID")"
 
 echo "== filtros del buscador =="
 
@@ -266,7 +313,7 @@ check "municipio=QUERETARO (mayúsculas y sin acento)" "incluido" "$(inlist "$(e
 F_KW_INV_BODY=$(node -e '
     const keywords = Array.from({ length: 31 }, (_, i) => `k${i}`);
     console.log(JSON.stringify({
-        tipo: "otro", status: "draft", contrato: "venta",
+        tipo: "otro", visibility: "private", contrato: "venta",
         publicacion: { portada: 0, titulo: "x", descripcion: "x", contacto: { nombre: "x" } },
         area00: 1, precio00: 1, estado: "x", municipio: "x",
         codigo_postal: "x", asentamiento: "x", tipo_asentamiento: "x", num_exterior: "x",
@@ -276,6 +323,166 @@ F_KW_INV=$(curl -s -X POST "$BASE/inmuebles/new" \
     -b "$JAR" -H "Content-Type: application/json" \
     -d "$F_KW_INV_BODY")
 code "POST con 31 keywords → success false" "false" "$F_KW_INV"
+
+echo "== visibilidad (dashboard) =="
+
+VIS_PRIV=$(curl -s -X PUT "$BASE/inmuebles/$CASA_ID/visibility" -b "$JAR" \
+    -H "Content-Type: application/json" -d '{"visibility":"private"}')
+code "PUT visibilidad → private" "true" "$VIS_PRIV"
+PUBLIC_AFTER_PRIV=$(curl -s "$BASE/inmuebles/list")
+check "inmueble privado ausente del listado público" "ausente" \
+    "$(inlist "$(echo "$PUBLIC_AFTER_PRIV" | list_ids)" "$CASA_ID")"
+ALL_AFTER_PRIV=$(curl -s "$BASE/inmuebles/list/all" -b "$JAR")
+check "inmueble privado sigue en list/all" "incluido" \
+    "$(inlist "$(echo "$ALL_AFTER_PRIV" | list_ids)" "$CASA_ID")"
+VIS_PUB=$(curl -s -X PUT "$BASE/inmuebles/$CASA_ID/visibility" -b "$JAR" \
+    -H "Content-Type: application/json" -d '{"visibility":"public"}')
+code "PUT visibilidad → public" "true" "$VIS_PUB"
+PUBLIC_AFTER_PUB=$(curl -s "$BASE/inmuebles/list")
+check "inmueble público de nuevo en el listado" "incluido" \
+    "$(inlist "$(echo "$PUBLIC_AFTER_PUB" | list_ids)" "$CASA_ID")"
+VIS_BAD=$(curl -s -X PUT "$BASE/inmuebles/$CASA_ID/visibility" -b "$JAR" \
+    -H "Content-Type: application/json" -d '{"visibility":"to_delete"}')
+code "visibilidad to_delete rechazada" "false" "$VIS_BAD"
+
+echo "== borrado de inmuebles e imágenes =="
+
+# Imagen dedicada: al borrar el inmueble se marca to_delete.
+DEL_UPLOAD_ID=$(curl -s -X POST "$BASE/uploads/new" -b "$JAR" \
+    -F "file=@$TMP/pixel.png;type=image/png" | jpath uploads.id)
+DEL_INMUEBLE_ID=$(curl -s -X POST "$BASE/inmuebles/new" -b "$JAR" \
+    -H "Content-Type: application/json" \
+    -d "$(casa_json 'Casa a borrar' "$DEL_UPLOAD_ID")" | jpath id)
+
+BEFORE_DEL_CODE=$(curl -s -o /dev/null -w '%{http_code}' "$BASE/uploads/$DEL_UPLOAD_ID")
+check "imagen del inmueble disponible antes de borrar" "200" "$BEFORE_DEL_CODE"
+
+DEL_BODY=$(curl -s -X DELETE "$BASE/inmuebles/$DEL_INMUEBLE_ID" -b "$JAR")
+code "DELETE /inmuebles/:id" "true" "$DEL_BODY"
+DEL_AGAIN_CODE=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE "$BASE/inmuebles/$DEL_INMUEBLE_ID" -b "$JAR")
+check "DELETE repetido → HTTP 404" "404" "$DEL_AGAIN_CODE"
+GET_DELETED_CODE=$(curl -s -o /dev/null -w '%{http_code}' "$BASE/inmuebles/$DEL_INMUEBLE_ID" -b "$JAR")
+check "inmueble borrado no se puede leer autenticado → HTTP 404" "404" "$GET_DELETED_CODE"
+
+UPLOADS_AFTER_DEL=$(curl -s "$BASE/uploads/list" -b "$JAR")
+check "upload del inmueble borrado ausente de la biblioteca" "ausente" \
+    "$(inlist "$(echo "$UPLOADS_AFTER_DEL" | upload_ids)" "$DEL_UPLOAD_ID")"
+AFTER_DEL_CODE=$(curl -s -o /dev/null -w '%{http_code}' "$BASE/uploads/$DEL_UPLOAD_ID")
+check "GET del upload marcado → HTTP 404" "404" "$AFTER_DEL_CODE"
+
+# Papelera del dueño: inmueble + upload marcados, con la gracia restante.
+TRASH_BODY=$(curl -s "$BASE/trash" -b "$JAR")
+code "GET /trash (admin)" "true" "$TRASH_BODY"
+check "papelera incluye el inmueble eliminado" "incluido" \
+    "$(inlist "$(echo "$TRASH_BODY" | trash_ids inmuebles)" "$DEL_INMUEBLE_ID")"
+check "papelera incluye el upload eliminado" "incluido" \
+    "$(inlist "$(echo "$TRASH_BODY" | trash_ids uploads)" "$DEL_UPLOAD_ID")"
+
+# Otro usuario: no ve ni puede restaurar/cambiar lo ajeno.
+OTHER_JAR="$TMP/other-cookies.txt"
+curl -s -c "$OTHER_JAR" -X POST "$BASE/users/login" \
+    -H "Content-Type: application/json" \
+    -d "{\"username\":\"smoke_$SUFJO\",\"password\":\"smoke1234\"}" > /dev/null
+OTHER_TRASH=$(curl -s "$BASE/trash" -b "$OTHER_JAR")
+code "GET /trash (usuario normal)" "true" "$OTHER_TRASH"
+check "usuario ajeno NO ve el inmueble en su papelera" "ausente" \
+    "$(inlist "$(echo "$OTHER_TRASH" | trash_ids inmuebles)" "$DEL_INMUEBLE_ID")"
+OTHER_RESTORE_CODE=$(curl -s -o /dev/null -w '%{http_code}' \
+    -X POST "$BASE/trash/inmuebles/$DEL_INMUEBLE_ID/restore" -b "$OTHER_JAR")
+check "usuario ajeno no puede restaurar → HTTP 403" "403" "$OTHER_RESTORE_CODE"
+OTHER_VIS_CODE=$(curl -s -o /dev/null -w '%{http_code}' \
+    -X PUT "$BASE/inmuebles/$CASA_ID/visibility" -b "$OTHER_JAR" \
+    -H "Content-Type: application/json" -d '{"visibility":"private"}')
+check "usuario ajeno no puede cambiar visibilidad → HTTP 403" "403" "$OTHER_VIS_CODE"
+
+# Restaurar archivo: vuelve a estar disponible.
+RESTORE_UPLOAD_BODY=$(curl -s -X POST "$BASE/trash/uploads/$DEL_UPLOAD_ID/restore" -b "$JAR")
+code "restore de upload" "true" "$RESTORE_UPLOAD_BODY"
+RESTORED_UPLOAD_CODE=$(curl -s -o /dev/null -w '%{http_code}' "$BASE/uploads/$DEL_UPLOAD_ID")
+check "upload restaurado disponible → HTTP 200" "200" "$RESTORED_UPLOAD_CODE"
+
+# Restaurar inmueble: vuelve como privado y recupera sus imágenes.
+RESTORE_INM_BODY=$(curl -s -X POST "$BASE/trash/inmuebles/$DEL_INMUEBLE_ID/restore" -b "$JAR")
+code "restore de inmueble" "true" "$RESTORE_INM_BODY"
+RESTORED_VIS=$(curl -s "$BASE/inmuebles/$DEL_INMUEBLE_ID" -b "$JAR" | jpath inmueble.visibility)
+check "inmueble restaurado queda privado" "private" "$RESTORED_VIS"
+RESTORED_PUBLIC_LIST=$(curl -s "$BASE/inmuebles/list")
+check "inmueble restaurado no aparece en el listado público" "ausente" \
+    "$(inlist "$(echo "$RESTORED_PUBLIC_LIST" | list_ids)" "$DEL_INMUEBLE_ID")"
+TRASH_AFTER_RESTORE=$(curl -s "$BASE/trash" -b "$JAR")
+check "inmueble restaurado ya no está en la papelera" "ausente" \
+    "$(inlist "$(echo "$TRASH_AFTER_RESTORE" | trash_ids inmuebles)" "$DEL_INMUEBLE_ID")"
+
+# Se vuelve a eliminar para que la purga final lo limpie.
+curl -s -X DELETE "$BASE/inmuebles/$DEL_INMUEBLE_ID" -b "$JAR" > /dev/null
+
+# Imagen compartida: solo se marca al borrar el último inmueble que la usa.
+SHARED_UPLOAD_ID=$(curl -s -X POST "$BASE/uploads/new" -b "$JAR" \
+    -F "file=@$TMP/pixel.png;type=image/png" | jpath uploads.id)
+SHARED_A_ID=$(curl -s -X POST "$BASE/inmuebles/new" -b "$JAR" \
+    -H "Content-Type: application/json" \
+    -d "$(casa_json 'Casa compartida A' "$SHARED_UPLOAD_ID")" | jpath id)
+SHARED_B_ID=$(curl -s -X POST "$BASE/inmuebles/new" -b "$JAR" \
+    -H "Content-Type: application/json" \
+    -d "$(casa_json 'Casa compartida B' "$SHARED_UPLOAD_ID")" | jpath id)
+
+curl -s -X DELETE "$BASE/inmuebles/$SHARED_A_ID" -b "$JAR" > /dev/null
+SHARED_ALIVE_CODE=$(curl -s -o /dev/null -w '%{http_code}' "$BASE/uploads/$SHARED_UPLOAD_ID")
+check "imagen compartida sigue viva tras borrar uno de sus inmuebles" "200" "$SHARED_ALIVE_CODE"
+
+curl -s -X DELETE "$BASE/inmuebles/$SHARED_B_ID" -b "$JAR" > /dev/null
+SHARED_MARKED_CODE=$(curl -s -o /dev/null -w '%{http_code}' "$BASE/uploads/$SHARED_UPLOAD_ID")
+check "imagen compartida se marca al borrar el último inmueble" "404" "$SHARED_MARKED_CODE"
+
+# Edición: quitar una imagen del inmueble la marca como huérfana.
+EDIT_UPLOAD_ID=$(curl -s -X POST "$BASE/uploads/new" -b "$JAR" \
+    -F "file=@$TMP/pixel.png;type=image/png" | jpath uploads.id)
+EDIT_INMUEBLE_ID=$(curl -s -X POST "$BASE/inmuebles/new" -b "$JAR" \
+    -H "Content-Type: application/json" \
+    -d "$(casa_json 'Casa editada' "$EDIT_UPLOAD_ID")" | jpath id)
+EDIT_BODY=$(curl -s -X PUT "$BASE/inmuebles/$EDIT_INMUEBLE_ID" -b "$JAR" \
+    -H "Content-Type: application/json" \
+    -d "$(casa_json 'Casa editada' 0)")
+code "PUT quitando la imagen del inmueble" "true" "$EDIT_BODY"
+EDIT_UPLOAD_CODE=$(curl -s -o /dev/null -w '%{http_code}' "$BASE/uploads/$EDIT_UPLOAD_ID")
+check "imagen quitada al editar queda marcada → HTTP 404" "404" "$EDIT_UPLOAD_CODE"
+
+# Papelera global del admin: el otro usuario crea y elimina un inmueble.
+OTHER_INM_ID=$(curl -s -X POST "$BASE/inmuebles/new" -b "$OTHER_JAR" \
+    -H "Content-Type: application/json" \
+    -d "$(casa_json 'Casa de otro usuario' 0)" | jpath id)
+curl -s -X DELETE "$BASE/inmuebles/$OTHER_INM_ID" -b "$OTHER_JAR" > /dev/null
+OTHER_TRASH_OWN=$(curl -s "$BASE/trash" -b "$OTHER_JAR")
+check "usuario ve su propio inmueble en la papelera" "incluido" \
+    "$(inlist "$(echo "$OTHER_TRASH_OWN" | trash_ids inmuebles)" "$OTHER_INM_ID")"
+ADMIN_TRASH_ALL=$(curl -s "$BASE/trash" -b "$JAR")
+check "admin ve en la papelera el inmueble de otro usuario" "incluido" \
+    "$(inlist "$(echo "$ADMIN_TRASH_ALL" | trash_ids inmuebles)" "$OTHER_INM_ID")"
+
+echo "== endpoint interno de purga =="
+
+PURGE_NO_TOKEN_CODE=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/internal/purge")
+check "purge sin token → HTTP 401" "401" "$PURGE_NO_TOKEN_CODE"
+PURGE_BAD_TOKEN_CODE=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/internal/purge" \
+    -H "X-Purge-Token: token-incorrecto")
+check "purge con token incorrecto → HTTP 401" "401" "$PURGE_BAD_TOKEN_CODE"
+
+PURGE_BODY=$(curl -s -X POST "$BASE/internal/purge" \
+    -H "X-Purge-Token: $PURGE_TOKEN" \
+    -H "Content-Type: application/json" \
+    -d '{"grace_seconds":0}')
+code "purge con token y gracia 0" "true" "$PURGE_BODY"
+PURGED_UPLOADS=$(echo "$PURGE_BODY" | jpath purged_uploads)
+check "purge borró al menos una imagen" "ok" \
+    "$([ "${PURGED_UPLOADS:-0}" -ge 1 ] && echo ok || echo no)"
+PURGED_INMUEBLES=$(echo "$PURGE_BODY" | jpath purged_inmuebles)
+check "purge borró al menos un inmueble" "ok" \
+    "$([ "${PURGED_INMUEBLES:-0}" -ge 1 ] && echo ok || echo no)"
+
+LIST_ALL_AFTER_PURGE=$(curl -s "$BASE/inmuebles/list/all" -b "$JAR")
+code "list/all sigue respondiendo tras la purga" "true" "$LIST_ALL_AFTER_PURGE"
+check "inmueble purgado ausente de list/all" "ausente" \
+    "$(inlist "$(echo "$LIST_ALL_AFTER_PURGE" | list_ids)" "$DEL_INMUEBLE_ID")"
 
 echo "== logout =="
 
