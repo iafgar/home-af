@@ -33,25 +33,24 @@ npm install-scripts approve esbuild
 npm install-scripts approve workerd
 
 # Solo la primera vez o si borraste .wrangler/ (estado local):
-npm run migrate   # aplica migrations/ a la D1 local
-npm run seed      # usuario admin + inmuebles de ejemplo + backfill de *_norm
+npm run db:migrate   # aplica migrations/ a la D1 local
+npm run db:seed      # usuario admin + inmuebles de ejemplo + backfill de *_norm
 
-npm run dev       # wrangler dev → http://localhost:3000
+npm run dev          # wrangler dev → http://localhost:3000
 ```
 
-> `npm run seed` encadena `scripts/backfill-norm.mjs`: llena las columnas
+> `npm run db:seed` encadena `scripts/backfill-norm.mjs`: llena las columnas
 > normalizadas de búsqueda (`search_norm`, `estado_norm`, `municipio_norm`)
 > de las filas existentes, porque D1 no puede ejecutar JS dentro de SQL.
 > Si algún día corrés la migración 0003 sobre datos propios, corré
-> `npm run backfill` una vez (o `node scripts/backfill-norm.mjs --remote`
+> `npm run db:backfill` una vez (o `npm run db:backfill:remote`
 > en producción).
 
-> **Importante:** antes de borrar `.wrangler/` (reset del estado local),
-> **detené el dev server** (`Ctrl+C`). Wrangler construye en
-> `.wrangler/tmp/bundle-*/` mientras corre: si le borrás la carpeta en vivo,
-> el rebuild falla (`Could not resolve .../middleware-loader.entry.ts`) y el
-> servidor queda colgado sin responder. El flujo correcto es:
-> `Ctrl+C` → `rm -rf .wrangler` → `npm run migrate` → `npm run seed` → `npm run dev`.
+> **Reset local:** `npm run db:reset` borra `.wrangler/` (D1 + R2), vuelve a
+> aplicar migraciones y corre el seed. Requiere el dev server detenido; si
+> está corriendo, usá `npm run db:reset -- --kill`. El script usa
+> `tools/kill-port.sh` porque wrangler construye en `.wrangler/tmp/` en vivo y
+> borrarlo con el servidor arriba lo deja colgado.
 
 El `dev` del frontend (`apps/react-desktop`) ya proxyfica `/api` a
 `http://localhost:3000`, así que no hay que tocar nada ahí.
@@ -61,11 +60,11 @@ El `dev` del frontend (`apps/react-desktop`) ya proxyfica `/api` a
 Con `wrangler dev` corriendo en otra terminal:
 
 ```bash
-npm run smoke
+npm run test:smoke
 ```
 
-Ejercicio el contrato completo: registro, login, ping 401, rotación de refresh
-tokens, subida y descarga de archivos (R2), CRUD de inmuebles con la unión
+Ejercicio el contrato completo: registro, login, sesiones y revocación
+inmediata, subida y descarga de archivos (R2), CRUD de inmuebles con la unión
 discriminada casa/terreno/otro, filtrado del listado público, borrado en dos
 fases (marcado `to_delete` + purga física) y logout.
 
@@ -87,7 +86,7 @@ El seed deja dos inmuebles: una **casa publicada** (visible en `/`) y un
 Con `wrangler dev` corriendo en otra terminal:
 
 ```bash
-npm run seed:images
+npm run db:seed:images
 ```
 
 Sube las fotos de `assets/real-state/`, las registra en R2/D1 y crea ~10
@@ -214,8 +213,8 @@ endpoint queda para invocaciones manuales o desde un cron externo.
 npx wrangler d1 create home-af             # copia el database_id a wrangler.jsonc
 npx wrangler r2 bucket create home-af-uploads
 npx wrangler secret put PURGE_SECRET       # token del endpoint interno de purga
-npm run migrate:remote
-npm run seed:remote        # opcional
+npm run db:migrate:remote
+npm run db:seed:remote     # opcional
 npm run deploy
 ```
 

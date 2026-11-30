@@ -6,14 +6,16 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "check": "tsc --noEmit",
-    "migrate": "wrangler d1 migrations apply DB --local",
-    "migrate:remote": "wrangler d1 migrations apply DB --remote",
-    "seed": "wrangler d1 execute DB --local --file=./db/seed.sql && node scripts/backfill-norm.mjs",
-    "seed:remote": "wrangler d1 execute DB --remote --file=./db/seed.sql && node scripts/backfill-norm.mjs --remote",
-    "seed:images": "node scripts/seed-images.mjs",
-    "backfill": "node scripts/backfill-norm.mjs",
-    "smoke": "bash ./scripts/smoke.sh"
+    "typecheck": "tsc --noEmit",
+    "db:migrate": "wrangler d1 migrations apply DB --local",
+    "db:migrate:remote": "wrangler d1 migrations apply DB --remote",
+    "db:seed": "wrangler d1 execute DB --local --file=./db/seed.sql && node scripts/backfill-norm.mjs",
+    "db:seed:remote": "wrangler d1 execute DB --remote --file=./db/seed.sql && node scripts/backfill-norm.mjs --remote",
+    "db:seed:images": "node scripts/seed-images.mjs",
+    "db:backfill": "node scripts/backfill-norm.mjs",
+    "db:backfill:remote": "node scripts/backfill-norm.mjs --remote",
+    "db:reset": "bash ./scripts/reset-db.sh",
+    "test:smoke": "bash ./scripts/smoke.sh"
   },
   "dependencies": {
     "hono": "^4.13.23"

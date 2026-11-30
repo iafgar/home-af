@@ -3,7 +3,7 @@
 #
 # Uso:
 #   npm run dev        # en otra terminal
-#   npm run smoke
+#   npm run test:smoke
 set -euo pipefail
 
 BASE="http://localhost:3000/api/v1"

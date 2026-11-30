@@ -1,4 +1,4 @@
--- Seed para desarrollo local: `npm run seed`
+-- Seed para desarrollo local: `npm run db:seed`
 -- Usuario admin (contraseña: admin1234 — cámbiala o crea usuarios con POST /users/register).
 -- Re-ejecutable gracias a INSERT OR IGNORE.
 

@@ -6,8 +6,8 @@
 //   cd apps/workers && npm run dev
 //
 // Uso:
-//   cd apps/workers && npm run seed:images
-//   API_URL=http://127.0.0.1:3000 npm run seed:images
+//   cd apps/workers && npm run db:seed:images
+//   API_URL=http://127.0.0.1:3000 npm run db:seed:images
 //
 // Es idempotente por título de inmueble y guarda un manifiesto local de
 // uploads en .wrangler/ para no volver a subir las mismas fotos.

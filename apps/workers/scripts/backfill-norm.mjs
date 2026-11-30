@@ -6,8 +6,8 @@
 // normalización es la MISMA que src/normalize.ts — mantener en sincronía.
 //
 // Uso:
-//   npm run backfill               # D1 local
-//   node scripts/backfill-norm.mjs --remote   # D1 remota (deploy real)
+//   npm run db:backfill            # D1 local
+//   npm run db:backfill:remote     # D1 remota (deploy real)
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
