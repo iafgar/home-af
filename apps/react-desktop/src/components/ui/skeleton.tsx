@@ -166,6 +166,16 @@ export function DetailSkeleton({ className }: { className?: string }) {
             <SkeletonBlock className="h-4 w-32" />
             <SkeletonBlock className="h-[340px] w-full rounded-2xl sm:h-[440px] lg:h-[560px]" />
             <SkeletonBlock className="h-28 w-full rounded-xl" />
+            <div className="flex flex-wrap gap-2">
+                <SkeletonBlock className="h-6 w-24 rounded-full" />
+                <SkeletonBlock className="h-6 w-32 rounded-full" />
+                <SkeletonBlock className="h-6 w-20 rounded-full" />
+            </div>
+            <div className="max-w-3xl space-y-3">
+                <SkeletonBlock className="h-3 w-28" />
+                <SkeletonBlock className="h-6 w-2/3" />
+                <SkeletonBlock className="h-16 w-full" />
+            </div>
             <SkeletonBlock className="h-72 w-full rounded-2xl" />
             <div className="grid gap-6 lg:grid-cols-2">
                 <SkeletonBlock className="h-64 w-full rounded-xl" />

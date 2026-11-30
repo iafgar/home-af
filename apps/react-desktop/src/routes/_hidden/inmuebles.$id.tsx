@@ -2,17 +2,21 @@ import { ApiEndpoints } from '@/lib/api';
 import { type Inmueble } from '@shared/schemas';
 import imgNotFound from '@/assets/imgNotFound.jpg';
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Carousel } from '@/components/carousel';
-import { formatMetric, formatMoney, capitalizeString } from '@/lib/utils';
+import { cn, formatMetric, formatMoney, capitalizeString } from '@/lib/utils';
 import { SimpleTable } from '@/components/simple-table';
-import { Badge } from '@/components/ui/badge';
+import { Badge, type BadgeTone } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 import { DetailSkeleton } from '@/components/ui/skeleton';
 import { ErrorState } from '@/components/ui/empty-state';
 import { buttonVariants } from '@/components/ui/button-styles';
 import {
   ArrowLeftIcon,
+  BathIcon,
+  BedIcon,
+  CarIcon,
+  HomeIcon,
   MailIcon,
   MapPinIcon,
   PhoneIcon,
@@ -20,6 +24,53 @@ import {
   TagIcon,
   UserIcon,
 } from '@/components/icons';
+
+const FEATURE_TONE_RULES: { pattern: RegExp; tone: BadgeTone }[] = [
+  { pattern: /piscina|alberca|agua|luz|servicios|pavimentad|vialidad/i, tone: "info" },
+  { pattern: /jardín|jardin|terraza|patio|verde|naturaleza|campestre|árbol|arbol/i, tone: "success" },
+  { pattern: /vista|panorámic|panoramic|inversión|inversion|oportunidad/i, tone: "accent" },
+  { pattern: /cocina|remodelad|integral|acceso/i, tone: "warning" },
+];
+
+const formatMeters = (value: number) =>
+  `${(value / 100).toLocaleString("es-MX")} m`;
+
+function featureTone(feature: string): BadgeTone {
+  return FEATURE_TONE_RULES.find(({ pattern }) => pattern.test(feature))?.tone ?? "neutral";
+}
+
+function buildFeatures(inmueble: Inmueble): string[] {
+  const features = [...inmueble.keywords];
+
+  if ((inmueble.num_piscinas ?? 0) > 0 && !features.some((f) => /piscina|alberca/i.test(f))) {
+    features.unshift(inmueble.num_piscinas === 1 ? "Piscina" : `${inmueble.num_piscinas} piscinas`);
+  }
+  if (inmueble.tipo === "terreno" && inmueble.regimen_propiedad) {
+    const regimen = inmueble.regimen_propiedad.toLowerCase();
+    features.push(regimen === "privada" || regimen === "ejidal" ? `Propiedad ${regimen}` : `Régimen ${regimen}`);
+  }
+
+  const seen = new Set<string>();
+  return features
+    .map((feature) => feature.trim())
+    .filter((feature) => {
+      if (feature === "") return false;
+      const key = feature.toLocaleLowerCase("es-MX");
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .slice(0, 8)
+    .map(capitalizeString);
+}
+
+function SectionEyebrow({ children }: { children: ReactNode }) {
+  return (
+    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-primary">
+      {children}
+    </p>
+  );
+}
 
 export const Route = createFileRoute('/_hidden/inmuebles/$id')({
   component: RouteComponent,
@@ -106,12 +157,87 @@ function RouteComponent() {
   } else if (inmueble.tipo === "terreno") {
     if (inmueble.regimen_propiedad != null) masDetalles.push({ label: "Régimen de propiedad", value: inmueble.regimen_propiedad });
     if (inmueble.uso_suelo != null) masDetalles.push({ label: "Uso del suelo", value: inmueble.uso_suelo });
-    if (inmueble.metros_frente00 != null) masDetalles.push({ label: "Metros de frente", value: `${(inmueble.metros_frente00 / 100).toLocaleString("es-MX")} m` });
-    if (inmueble.metros_fondo00 != null) masDetalles.push({ label: "Metros de fondo", value: `${(inmueble.metros_fondo00 / 100).toLocaleString("es-MX")} m` });
+    if (inmueble.metros_frente00 != null) masDetalles.push({ label: "Metros de frente", value: formatMeters(inmueble.metros_frente00) });
+    if (inmueble.metros_fondo00 != null) masDetalles.push({ label: "Metros de fondo", value: formatMeters(inmueble.metros_fondo00) });
   }
 
   const contacto = inmueble.publicacion.contacto;
   const hasContacto = Boolean(contacto.nombre || contacto.email || contacto.telefono);
+
+  const features = buildFeatures(inmueble);
+  const statItems: { label: string; value: string; icon: ReactNode; tone: string }[] = [
+    {
+      label: "Área",
+      value: formatMetric(inmueble.area00),
+      icon: <RulerIcon size={14} />,
+      tone: "bg-primary-soft text-primary",
+    },
+  ];
+
+  if (inmueble.tipo === "casa") {
+    statItems.push(
+      {
+        label: "Recámaras",
+        value: inmueble.num_recamaras?.toString() ?? "—",
+        icon: <BedIcon size={14} />,
+        tone: "bg-info-soft text-info-foreground",
+      },
+      {
+        label: "Baños",
+        value: inmueble.num_banos?.toString() ?? "—",
+        icon: <BathIcon size={14} />,
+        tone: "bg-accent-soft text-accent",
+      },
+      {
+        label: "Cocheras",
+        value: inmueble.num_cocheras?.toString() ?? "—",
+        icon: <CarIcon size={14} />,
+        tone: "bg-warning-soft text-warning-foreground",
+      },
+    );
+  } else if (inmueble.tipo === "terreno") {
+    statItems.push(
+      {
+        label: "Frente",
+        value: inmueble.metros_frente00 != null ? formatMeters(inmueble.metros_frente00) : "—",
+        icon: <RulerIcon size={14} />,
+        tone: "bg-info-soft text-info-foreground",
+      },
+      {
+        label: "Fondo",
+        value: inmueble.metros_fondo00 != null ? formatMeters(inmueble.metros_fondo00) : "—",
+        icon: <RulerIcon size={14} />,
+        tone: "bg-success-soft text-success-foreground",
+      },
+      {
+        label: "Uso de suelo",
+        value: inmueble.uso_suelo ?? "—",
+        icon: <TagIcon size={14} />,
+        tone: "bg-warning-soft text-warning-foreground",
+      },
+    );
+  } else {
+    statItems.push(
+      {
+        label: "Tipo",
+        value: capitalizeString(inmueble.tipo),
+        icon: <HomeIcon size={14} />,
+        tone: "bg-info-soft text-info-foreground",
+      },
+      {
+        label: "Estado",
+        value: inmueble.estado,
+        icon: <MapPinIcon size={14} />,
+        tone: "bg-accent-soft text-accent",
+      },
+      {
+        label: "Municipio",
+        value: inmueble.municipio,
+        icon: <MapPinIcon size={14} />,
+        tone: "bg-success-soft text-success-foreground",
+      },
+    );
+  }
 
   return (
     <main className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8 animate-fade-in">
@@ -157,59 +283,107 @@ function RouteComponent() {
             <MapPinIcon size={16} className="shrink-0" />
             {inmueble.tipo_asentamiento} {inmueble.asentamiento}, {inmueble.municipio}, {inmueble.estado}
           </p>
-          {inmueble.publicacion.descripcion && (
-            <p className="mt-3 line-clamp-3 max-w-3xl text-sm leading-relaxed text-white/85 sm:text-base">
-              {inmueble.publicacion.descripcion}
-            </p>
-          )}
         </div>
       </div>
 
       {/* Resumen */}
-      <Card className="mt-6 grid gap-5 p-5 sm:grid-cols-3 sm:gap-0 sm:p-0">
-        <div className="sm:p-6">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-subtle">
-            Precio
-          </p>
-          <p className="mt-1 font-display text-4xl font-semibold text-foreground">
-            {formatMoney(inmueble.precio00 / 100)}
-          </p>
-        </div>
-        <div className="sm:border-l sm:border-border sm:p-6">
-          <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-subtle">
-            <RulerIcon size={13} />
-            Área
-          </p>
-          <p className="mt-1 text-lg font-semibold text-foreground">
-            {formatMetric(inmueble.area00)}
-          </p>
-        </div>
-        <div className="sm:border-l sm:border-border sm:p-6">
-          <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-subtle">
-            <TagIcon size={13} />
-            Contrato
-          </p>
-          <p className="mt-1 text-lg font-semibold text-foreground">
-            {capitalizeString(inmueble.contrato)}
-          </p>
+      <Card className="mt-6 overflow-hidden">
+        <div className="flex flex-col lg:flex-row">
+          <div className="flex items-center gap-4 border-b border-border p-5 sm:p-6 lg:w-80 lg:shrink-0 lg:border-b-0 lg:border-r">
+            <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary">
+              <TagIcon size={20} />
+            </span>
+            <div className="min-w-0">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-subtle">
+                Precio
+              </p>
+              <p className="mt-1 flex items-baseline gap-1 font-display text-3xl font-semibold text-foreground">
+                <span className="truncate">{formatMoney(inmueble.precio00 / 100)}</span>
+                {inmueble.contrato === "renta" && (
+                  <span className="text-sm font-medium text-muted">/mes</span>
+                )}
+              </p>
+              <Badge
+                tone={inmueble.contrato === "renta" ? "accent" : "success"}
+                className="mt-2"
+              >
+                {capitalizeString(inmueble.contrato)}
+              </Badge>
+            </div>
+          </div>
+
+          <dl className="grid flex-1 grid-cols-2 sm:grid-cols-4">
+            {statItems.map((stat, index) => (
+              <div
+                key={stat.label}
+                className={cn(
+                  "p-4 sm:p-5",
+                  index % 2 === 1 && "border-l border-border",
+                  index >= 2 && "border-t border-border sm:border-t-0",
+                  index > 0 && "sm:border-l sm:border-border",
+                )}
+              >
+                <dt className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-subtle">
+                  <span className={cn("flex size-7 shrink-0 items-center justify-center rounded-md", stat.tone)}>
+                    {stat.icon}
+                  </span>
+                  <span className="truncate">{stat.label}</span>
+                </dt>
+                <dd className="mt-2 truncate text-lg font-semibold text-foreground">
+                  {stat.value}
+                </dd>
+              </div>
+            ))}
+          </dl>
         </div>
       </Card>
 
+      {features.length > 0 && (
+        <div className="mt-4 flex flex-wrap gap-2">
+          {features.map((feature) => (
+            <Badge key={feature} tone={featureTone(feature)}>
+              {feature}
+            </Badge>
+          ))}
+        </div>
+      )}
+
+      {inmueble.publicacion.descripcion && (
+        <section className="mt-10 max-w-3xl">
+          <SectionEyebrow>Descripción</SectionEyebrow>
+          <h2 className="mt-1 font-display text-2xl text-foreground">Sobre este inmueble</h2>
+          <p className="mt-3 whitespace-pre-line text-base leading-relaxed text-muted">
+            {inmueble.publicacion.descripcion}
+          </p>
+        </section>
+      )}
+
       {carouselSlides.length > 0 && (
         <section className="py-10">
-          <h2 className="mb-4 text-center font-display text-2xl text-foreground">Galería</h2>
+          <div className="mb-4 text-center">
+            <SectionEyebrow>Galería</SectionEyebrow>
+            <h2 className="mt-1 font-display text-2xl text-foreground">Recorre la propiedad</h2>
+          </div>
           <Carousel slides={carouselSlides} />
         </section>
       )}
 
       <section className="grid gap-6 py-4 lg:grid-cols-2">
         <Card className="p-5 sm:p-6">
-          <h2 className="mb-4 font-display text-xl text-foreground">Detalles del inmueble</h2>
+          <SectionEyebrow>Ubicación</SectionEyebrow>
+          <h2 className="mb-4 mt-1 font-display text-xl text-foreground">Detalles del inmueble</h2>
           <SimpleTable rows={inmuebleDetalles} />
         </Card>
 
         <Card className="p-5 sm:p-6">
-          <h2 className="mb-4 font-display text-xl text-foreground">
+          <SectionEyebrow>
+            {inmueble.tipo === "casa"
+              ? "Espacios"
+              : inmueble.tipo === "terreno"
+                ? "Superficie"
+                : "Características"}
+          </SectionEyebrow>
+          <h2 className="mb-4 mt-1 font-display text-xl text-foreground">
             {inmueble.tipo === "casa"
               ? "Detalles de la casa"
               : inmueble.tipo === "terreno"
@@ -221,51 +395,85 @@ function RouteComponent() {
       </section>
 
       <section className="pb-8">
-        <Card className="p-5 sm:p-6">
-          <h2 className="mb-4 font-display text-xl text-foreground">Contacto</h2>
-          {hasContacto ? (
-            <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {contacto.nombre && (
-                <li className="flex items-center gap-3 rounded-lg border border-border bg-surface-muted/50 px-4 py-3">
-                  <span className="flex size-9 items-center justify-center rounded-full bg-primary-soft text-primary">
-                    <UserIcon size={17} />
-                  </span>
-                  <span className="text-sm text-foreground">{contacto.nombre}</span>
-                </li>
+        <div className="overflow-hidden rounded-xl border border-primary/20 bg-primary-soft/40 shadow-sm">
+          <div className="grid gap-6 p-5 sm:p-7 lg:grid-cols-[1.3fr_1fr] lg:items-center">
+            <div>
+              <SectionEyebrow>Contacto</SectionEyebrow>
+              <h2 className="mt-1 font-display text-2xl text-foreground">¿Te interesa este inmueble?</h2>
+              {hasContacto ? (
+                <>
+                  <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted">
+                    {contacto.nombre
+                      ? `Habla con ${contacto.nombre} para agendar una visita o resolver tus dudas.`
+                      : "Agenda una visita o resuelve tus dudas con el asesor de esta propiedad."}
+                  </p>
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    {contacto.telefono && (
+                      <a href={`tel:${contacto.telefono}`} className={buttonVariants({ size: "md" })}>
+                        <PhoneIcon size={16} />
+                        Llamar
+                      </a>
+                    )}
+                    {contacto.email && (
+                      <a href={`mailto:${contacto.email}`} className={buttonVariants({ variant: "secondary" })}>
+                        <MailIcon size={16} />
+                        Enviar correo
+                      </a>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <p className="mt-3 rounded-lg border border-dashed border-border bg-surface/60 px-4 py-6 text-sm text-muted">
+                  Este inmueble no tiene datos de contacto publicados.
+                </p>
               )}
-              {contacto.email && (
-                <li>
-                  <a
-                    href={`mailto:${contacto.email}`}
-                    className="flex items-center gap-3 rounded-lg border border-border bg-surface-muted/50 px-4 py-3 transition-colors hover:border-border-strong hover:bg-surface-muted"
-                  >
-                    <span className="flex size-9 items-center justify-center rounded-full bg-primary-soft text-primary">
-                      <MailIcon size={17} />
-                    </span>
-                    <span className="text-sm text-foreground">{contacto.email}</span>
-                  </a>
-                </li>
-              )}
-              {contacto.telefono && (
-                <li>
-                  <a
-                    href={`tel:${contacto.telefono}`}
-                    className="flex items-center gap-3 rounded-lg border border-border bg-surface-muted/50 px-4 py-3 transition-colors hover:border-border-strong hover:bg-surface-muted"
-                  >
-                    <span className="flex size-9 items-center justify-center rounded-full bg-primary-soft text-primary">
-                      <PhoneIcon size={17} />
-                    </span>
-                    <span className="text-sm text-foreground">{contacto.telefono}</span>
-                  </a>
-                </li>
-              )}
-            </ul>
-          ) : (
-            <p className="rounded-lg border border-dashed border-border bg-surface-muted/40 px-4 py-8 text-center text-sm text-muted">
-              Este inmueble no tiene datos de contacto publicados.
-            </p>
-          )}
-        </Card>
+            </div>
+
+            {hasContacto && (
+              <div className="rounded-xl border border-border bg-surface p-4">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-subtle">
+                  Datos de contacto
+                </p>
+                <ul className="mt-3 space-y-2.5 text-sm">
+                  {contacto.nombre && (
+                    <li className="flex items-center gap-2.5 text-foreground">
+                      <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary-soft text-primary">
+                        <UserIcon size={14} />
+                      </span>
+                      {contacto.nombre}
+                    </li>
+                  )}
+                  {contacto.email && (
+                    <li>
+                      <a
+                        href={`mailto:${contacto.email}`}
+                        className="flex items-center gap-2.5 text-foreground transition-colors hover:text-primary"
+                      >
+                        <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary-soft text-primary">
+                          <MailIcon size={14} />
+                        </span>
+                        <span className="break-all">{contacto.email}</span>
+                      </a>
+                    </li>
+                  )}
+                  {contacto.telefono && (
+                    <li>
+                      <a
+                        href={`tel:${contacto.telefono}`}
+                        className="flex items-center gap-2.5 text-foreground transition-colors hover:text-primary"
+                      >
+                        <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary-soft text-primary">
+                          <PhoneIcon size={14} />
+                        </span>
+                        {contacto.telefono}
+                      </a>
+                    </li>
+                  )}
+                </ul>
+              </div>
+            )}
+          </div>
+        </div>
       </section>
     </main>
   );
