@@ -9,16 +9,17 @@ import { Field, Input, Select } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { CardGridSkeleton } from '@/components/ui/skeleton'
 import { EmptyState, ErrorState } from '@/components/ui/empty-state'
-import { RefreshIcon, SearchIcon } from '@/components/icons'
+import { BuildingIcon, RefreshIcon, SearchIcon } from '@/components/icons'
 
 //
-// Buscador público de inmuebles.
-// Los filtros viven en la URL (?q=...&tipo=...&precio_min=...) → búsquedas
-// bookmarkeables y compartibles. El backend valida con el mismo schema
-// (inmuebleSearchSchema de ts-shared) y devuelve solo status='public'.
+// Catálogo público de inmuebles.
+// Sin filtros muestra todos los publicados (ordenados por updated_at desde
+// el backend). Los filtros viven en la URL (?q=...&tipo=...&precio_min=...)
+// → búsquedas bookmarkeables y compartibles. El backend valida con el mismo
+// schema (inmuebleSearchSchema de ts-shared) y devuelve solo status='public'.
 //
 
-export const Route = createFileRoute('/_hidden/buscador')({
+export const Route = createFileRoute('/_hidden/inmuebles/')({
     validateSearch: (search: Record<string, unknown>): InmuebleSearch => {
         // Tolerante con URLs editadas a mano: ignora params vacíos y,
         // si algo no parsea, cae a "sin filtros" en lugar de romper la ruta.
@@ -101,7 +102,7 @@ function RouteComponent() {
 
     const [form, setForm] = useState<FormState>(() => searchToForm(search))
     const [results, setResults] = useState<Inmueble[]>([])
-    const [isLoading, setIsLoading] = useState(false)
+    const [isLoading, setIsLoading] = useState(true)
     const [error, setError] = useState<string | null>(null)
     const [retryToken, setRetryToken] = useState(0)
 
@@ -110,17 +111,11 @@ function RouteComponent() {
         setForm(searchToForm(search))
     }, [search])
 
-    // La búsqueda se dispara desde la URL, no desde el form
+    // La búsqueda se dispara desde la URL, no desde el form. Sin filtros se
+    // pide el catálogo completo, así que la página nunca aparece vacía de más.
     const hasFilters = Object.values(search).some(v => v != null && v !== "")
 
     useEffect(() => {
-        if (!hasFilters) {
-            setResults([])
-            setIsLoading(false)
-            setError(null)
-            return
-        }
-
         let cancelled = false
         setIsLoading(true)
         setError(null)
@@ -140,15 +135,15 @@ function RouteComponent() {
         return () => {
             cancelled = true
         }
-    }, [search, hasFilters, retryToken])
+    }, [search, retryToken])
 
     const onBuscar = (e: FormEvent) => {
         e.preventDefault()
-        navigate({ to: "/buscador", search: formToSearch(form) })
+        navigate({ to: "/inmuebles", search: formToSearch(form) })
     }
 
     const onLimpiar = () => {
-        navigate({ to: "/buscador", search: {} })
+        navigate({ to: "/inmuebles", search: {} })
     }
 
     const set = (key: keyof FormState) =>
@@ -158,9 +153,9 @@ function RouteComponent() {
     return (
         <main className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8 animate-fade-in">
             <PageHeader
-                eyebrow="Buscador"
-                title="Encuentra tu próximo inmueble"
-                description="Combina texto libre, ubicación, tipo y rango de precio o superficie."
+                eyebrow="Catálogo"
+                title="Inmuebles"
+                description="Explora todas las propiedades publicadas y filtra por texto, ubicación, tipo, precio o superficie."
             />
 
             <Card className="p-4 sm:p-6">
@@ -281,18 +276,19 @@ function RouteComponent() {
                     />
                 )}
 
-                {!isLoading && error == null && !hasFilters && (
+                {!isLoading && error == null && !hasFilters && results.length === 0 && (
                     <EmptyState
-                        icon={<SearchIcon size={22} />}
-                        title="Empieza tu búsqueda"
-                        description="Define algunos filtros y presiona Buscar para ver resultados."
+                        icon={<BuildingIcon size={22} />}
+                        title="No hay inmuebles publicados"
+                        description="Cuando se publique una propiedad aparecerá en este catálogo."
                     />
                 )}
 
                 {!isLoading && error == null && results.length > 0 && (
                     <div className="space-y-5">
                         <p className="text-sm text-muted">
-                            {results.length} {results.length === 1 ? "inmueble encontrado" : "inmuebles encontrados"}
+                            {results.length} {results.length === 1 ? "inmueble" : "inmuebles"}
+                            {hasFilters ? " con los filtros aplicados" : " publicados"}
                         </p>
                         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                             {results.map((item) => (

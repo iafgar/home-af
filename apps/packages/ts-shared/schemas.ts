@@ -131,6 +131,10 @@ export const inmuebleSchema = z.object({
     uso_suelo: z.string().optional(),
     metros_frente00: z.number().optional(),
     metros_fondo00: z.number().optional(),
+
+    // Metadatos de la fila (los gestiona el backend).
+    created_at: z.number(),
+    updated_at: z.number(),
 });
 
 export type Inmueble = z.infer<typeof inmuebleSchema>;
@@ -216,7 +220,10 @@ export const inmuebleSearchSchema = z.object({
 export type InmuebleSearch = z.infer<typeof inmuebleSearchSchema>;
 
 // Tipado plano para estado interno del form
-export type InmuebleFormState = Omit<z.infer<typeof inmuebleSchema>, "id" | "user_id">;
+export type InmuebleFormState = Omit<
+    z.infer<typeof inmuebleSchema>,
+    "id" | "user_id" | "created_at" | "updated_at"
+>;
 
 export type InmuebleErrors = Partial<{
     tipo: string;

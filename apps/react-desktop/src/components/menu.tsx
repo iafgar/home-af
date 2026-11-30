@@ -6,7 +6,7 @@ import { MenuIcon, XIcon } from "./icons";
 
 export type NavItem = {
     label: string;
-    to: "/" | "/buscador";
+    to: "/" | "/inmuebles";
     hash?: string;
 };
 
@@ -19,7 +19,9 @@ export function Header({ navItems }: { navItems: NavItem[] }) {
     // Los dos enlaces de la home comparten pathname: solo el que coincide con
     // el hash actual debe verse activo.
     const isActive = (item: NavItem) => {
-        if (item.to === "/buscador") return pathname === "/buscador";
+        if (item.to !== "/") {
+            return pathname === item.to || pathname.startsWith(`${item.to}/`);
+        }
         const currentHash = hash.replace(/^#/, "");
         // Sin hash explícito, la home está al inicio de la página.
         if (item.hash === "banner" && currentHash === "") return pathname === "/";

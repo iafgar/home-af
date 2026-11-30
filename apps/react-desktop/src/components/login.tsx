@@ -15,12 +15,6 @@ import { Card } from "./ui/card";
 import { Field, FormError, Input } from "./ui/input";
 import { ThemeToggle } from "./ui/theme-toggle";
 
-const HIGHLIGHTS = [
-    "Publica y actualiza inmuebles en segundos.",
-    "Organiza portadas, galerías y archivos.",
-    "Administra usuarios y sesiones activas.",
-];
-
 export default function Login({ onLoginSuccess }: { onLoginSuccess: string }) {
     const navigate = useNavigate();
 
@@ -74,23 +68,9 @@ export default function Login({ onLoginSuccess }: { onLoginSuccess: string }) {
                 </div>
 
                 <div className="relative max-w-md">
-                    <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.22em] text-sidebar-muted">
-                        Panel de gestión
-                    </p>
                     <h2 className="font-display text-4xl leading-tight text-white">
-                        Tu portafolio inmobiliario, siempre en orden.
+                        Panel de gestión
                     </h2>
-                    <ul className="mt-8 space-y-3">
-                        {HIGHLIGHTS.map((item) => (
-                            <li key={item} className="flex items-start gap-3 text-sm text-sidebar-muted">
-                                <CheckCircleIcon
-                                    size={18}
-                                    className="mt-0.5 shrink-0 text-mint-leaf-400"
-                                />
-                                {item}
-                            </li>
-                        ))}
-                    </ul>
                 </div>
 
                 <p className="relative text-xs text-sidebar-muted/80">

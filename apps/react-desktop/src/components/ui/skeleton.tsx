@@ -164,14 +164,14 @@ export function DetailSkeleton({ className }: { className?: string }) {
             aria-label="Cargando inmueble"
         >
             <SkeletonBlock className="h-4 w-32" />
-            <div className="grid gap-6 lg:grid-cols-5">
-                <SkeletonBlock className="aspect-[4/3] w-full rounded-2xl lg:col-span-3" />
-                <div className="space-y-4 lg:col-span-2">
-                    <SkeletonBlock className="h-40 w-full rounded-xl" />
-                    <SkeletonBlock className="h-56 w-full rounded-xl" />
-                </div>
-            </div>
+            <SkeletonBlock className="h-[340px] w-full rounded-2xl sm:h-[440px] lg:h-[560px]" />
+            <SkeletonBlock className="h-28 w-full rounded-xl" />
             <SkeletonBlock className="h-72 w-full rounded-2xl" />
+            <div className="grid gap-6 lg:grid-cols-2">
+                <SkeletonBlock className="h-64 w-full rounded-xl" />
+                <SkeletonBlock className="h-64 w-full rounded-xl" />
+            </div>
+            <SkeletonBlock className="h-40 w-full rounded-xl" />
         </div>
     );
 }

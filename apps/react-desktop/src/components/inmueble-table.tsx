@@ -117,7 +117,7 @@ export default function InmueblesTable({ inmuebles = [] }: { inmuebles?: Inmuebl
                             ))}
                             <th
                                 scope="col"
-                                className="whitespace-nowrap px-4 py-3 pr-5 text-right font-semibold"
+                                className="sticky right-0 z-10 whitespace-nowrap border-l border-border bg-surface-muted px-4 py-3 pr-5 text-right font-semibold shadow-[-8px_0_8px_-8px_rgba(15,23,42,0.25)]"
                             >
                                 Editar
                             </th>
@@ -127,7 +127,7 @@ export default function InmueblesTable({ inmuebles = [] }: { inmuebles?: Inmuebl
                         {sorted.map((item) => (
                             <tr
                                 key={item.id}
-                                className="border-b border-border/70 transition-colors last:border-0 hover:bg-surface-muted/70"
+                                className="group border-b border-border/70 transition-colors last:border-0 hover:bg-surface-muted"
                             >
                                 {COLUMNS.map((col) => {
                                     const raw = item[col.key];
@@ -158,7 +158,7 @@ export default function InmueblesTable({ inmuebles = [] }: { inmuebles?: Inmuebl
                                         </td>
                                     );
                                 })}
-                                <td className="px-4 py-3 pr-5 text-right">
+                                <td className="sticky right-0 z-10 border-l border-border bg-surface px-4 py-3 pr-5 text-right transition-colors group-hover:bg-surface-muted">
                                     <Link
                                         to={`/dash/inmuebles/editar/${item.id}`}
                                         aria-label={`Editar inmueble ${item.id}`}

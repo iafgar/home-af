@@ -60,9 +60,9 @@ function RouteComponent() {
           title="Inmueble no disponible"
           description={error ?? "El inmueble que buscas no existe o ya no está publicado."}
           action={
-            <Link to="/buscador" className={buttonVariants({ variant: "secondary" })}>
+            <Link to="/inmuebles" className={buttonVariants({ variant: "secondary" })}>
               <ArrowLeftIcon size={16} />
-              Volver al buscador
+              Volver a inmuebles
             </Link>
           }
         />
@@ -116,93 +116,84 @@ function RouteComponent() {
   return (
     <main className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8 animate-fade-in">
       <Link
-        to="/buscador"
+        to="/inmuebles"
         className="inline-flex items-center gap-2 text-sm font-medium text-muted transition-colors hover:text-foreground"
       >
         <ArrowLeftIcon size={16} />
-        Volver al buscador
+        Volver a inmuebles
       </Link>
 
-      <div className="mt-4 grid gap-6 lg:grid-cols-5 lg:items-start">
-        {/* Portada */}
-        <div className="relative overflow-hidden rounded-2xl border border-border bg-surface-muted shadow-sm lg:col-span-3">
-          <img
-            src={`/api/v1/uploads/${inmueble.publicacion.portada}`}
-            alt={titulo}
-            className="aspect-[4/3] h-full w-full object-cover lg:max-h-[560px]"
-            onError={({ currentTarget }) => {
-              currentTarget.onerror = null;
-              currentTarget.src = imgNotFound;
-            }}
-          />
-          <div
-            className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-black/10"
-            aria-hidden="true"
-          />
-          <div className="absolute inset-x-0 top-0 flex flex-wrap gap-2 p-4">
-            <Badge
-              tone={inmueble.contrato === "renta" ? "accent" : "success"}
-              className="shadow-sm backdrop-blur-sm"
-            >
-              {capitalizeString(inmueble.contrato)}
-            </Badge>
-            <Badge tone="neutral" className="border-white/20 bg-black/35 text-white backdrop-blur-sm">
-              {capitalizeString(inmueble.tipo)}
-            </Badge>
-          </div>
-          <div className="absolute inset-x-0 bottom-0 p-5 sm:p-7">
-            <h1 className="max-w-3xl font-display text-3xl leading-tight text-white sm:text-4xl">
-              {titulo}
-            </h1>
-            <p className="mt-2 flex items-center gap-2 text-sm text-white/80">
-              <MapPinIcon size={16} className="shrink-0" />
-              {inmueble.tipo_asentamiento} {inmueble.asentamiento}, {inmueble.municipio}, {inmueble.estado}
-            </p>
-            {inmueble.publicacion.descripcion && (
-              <p className="mt-3 line-clamp-3 max-w-3xl text-sm leading-relaxed text-white/85">
-                {inmueble.publicacion.descripcion}
-              </p>
-            )}
-          </div>
+      {/* Portada */}
+      <div className="relative mt-4 overflow-hidden rounded-2xl border border-border bg-surface-muted shadow-sm">
+        <img
+          src={`/api/v1/uploads/${inmueble.publicacion.portada}`}
+          alt={titulo}
+          className="h-[340px] w-full object-cover sm:h-[440px] lg:h-[560px]"
+          onError={({ currentTarget }) => {
+            currentTarget.onerror = null;
+            currentTarget.src = imgNotFound;
+          }}
+        />
+        <div
+          className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-black/5"
+          aria-hidden="true"
+        />
+        <div className="absolute inset-x-0 top-0 flex flex-wrap gap-2 p-4 sm:p-5">
+          <Badge
+            tone={inmueble.contrato === "renta" ? "accent" : "success"}
+            className="shadow-sm backdrop-blur-sm"
+          >
+            {capitalizeString(inmueble.contrato)}
+          </Badge>
+          <Badge tone="overlay">
+            {capitalizeString(inmueble.tipo)}
+          </Badge>
         </div>
-
-        {/* Resumen */}
-        <div className="space-y-4 lg:col-span-2">
-          <Card className="p-5">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-subtle">
-              Precio
+        <div className="absolute inset-x-0 bottom-0 p-5 sm:p-8 lg:p-10">
+          <h1 className="max-w-4xl font-display text-3xl leading-tight text-white sm:text-4xl lg:text-5xl">
+            {titulo}
+          </h1>
+          <p className="mt-2 flex items-center gap-2 text-sm text-white/80 sm:text-base">
+            <MapPinIcon size={16} className="shrink-0" />
+            {inmueble.tipo_asentamiento} {inmueble.asentamiento}, {inmueble.municipio}, {inmueble.estado}
+          </p>
+          {inmueble.publicacion.descripcion && (
+            <p className="mt-3 line-clamp-3 max-w-3xl text-sm leading-relaxed text-white/85 sm:text-base">
+              {inmueble.publicacion.descripcion}
             </p>
-            <p className="mt-1 font-display text-4xl font-semibold text-foreground">
-              {formatMoney(inmueble.precio00 / 100)}
-            </p>
-            <div className="mt-5 grid grid-cols-2 gap-4 border-t border-border pt-4">
-              <div>
-                <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-subtle">
-                  <RulerIcon size={13} />
-                  Área
-                </p>
-                <p className="mt-1 text-lg font-semibold text-foreground">
-                  {formatMetric(inmueble.area00)}
-                </p>
-              </div>
-              <div>
-                <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-subtle">
-                  <TagIcon size={13} />
-                  Contrato
-                </p>
-                <p className="mt-1 text-lg font-semibold text-foreground">
-                  {capitalizeString(inmueble.contrato)}
-                </p>
-              </div>
-            </div>
-          </Card>
-
-          <Card className="p-5">
-            <h2 className="mb-3 text-base font-semibold text-foreground">Detalles del inmueble</h2>
-            <SimpleTable rows={inmuebleDetalles} />
-          </Card>
+          )}
         </div>
       </div>
+
+      {/* Resumen */}
+      <Card className="mt-6 grid gap-5 p-5 sm:grid-cols-3 sm:gap-0 sm:p-0">
+        <div className="sm:p-6">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-subtle">
+            Precio
+          </p>
+          <p className="mt-1 font-display text-4xl font-semibold text-foreground">
+            {formatMoney(inmueble.precio00 / 100)}
+          </p>
+        </div>
+        <div className="sm:border-l sm:border-border sm:p-6">
+          <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-subtle">
+            <RulerIcon size={13} />
+            Área
+          </p>
+          <p className="mt-1 text-lg font-semibold text-foreground">
+            {formatMetric(inmueble.area00)}
+          </p>
+        </div>
+        <div className="sm:border-l sm:border-border sm:p-6">
+          <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-subtle">
+            <TagIcon size={13} />
+            Contrato
+          </p>
+          <p className="mt-1 text-lg font-semibold text-foreground">
+            {capitalizeString(inmueble.contrato)}
+          </p>
+        </div>
+      </Card>
 
       {carouselSlides.length > 0 && (
         <section className="py-10">
@@ -213,6 +204,11 @@ function RouteComponent() {
 
       <section className="grid gap-6 py-4 lg:grid-cols-2">
         <Card className="p-5 sm:p-6">
+          <h2 className="mb-4 font-display text-xl text-foreground">Detalles del inmueble</h2>
+          <SimpleTable rows={inmuebleDetalles} />
+        </Card>
+
+        <Card className="p-5 sm:p-6">
           <h2 className="mb-4 font-display text-xl text-foreground">
             {inmueble.tipo === "casa"
               ? "Detalles de la casa"
@@ -222,11 +218,13 @@ function RouteComponent() {
           </h2>
           <SimpleTable rows={masDetalles} />
         </Card>
+      </section>
 
+      <section className="pb-8">
         <Card className="p-5 sm:p-6">
           <h2 className="mb-4 font-display text-xl text-foreground">Contacto</h2>
           {hasContacto ? (
-            <ul className="space-y-3">
+            <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {contacto.nombre && (
                 <li className="flex items-center gap-3 rounded-lg border border-border bg-surface-muted/50 px-4 py-3">
                   <span className="flex size-9 items-center justify-center rounded-full bg-primary-soft text-primary">

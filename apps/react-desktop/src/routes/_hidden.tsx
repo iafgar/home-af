@@ -8,8 +8,7 @@ export const Route = createFileRoute('/_hidden')({
 function RouteComponent() {
   const navItems: NavItem[] = [
     { label: "Inicio", to: "/", hash: "banner" },
-    { label: "Inmuebles", to: "/", hash: "listadoInmuebles" },
-    { label: "Buscador", to: "/buscador" },
+    { label: "Inmuebles", to: "/inmuebles" },
   ];
 
   return (

@@ -12,7 +12,8 @@ const SELECT_COLUMNS = `id, user_id, status, tipo, contrato, publicacion,
     area00, precio00, estado, municipio, codigo_postal, asentamiento, tipo_asentamiento,
     num_exterior, num_interior, keywords,
     metros_construidos00, num_areas, num_recamaras, num_banos, num_cocheras, num_piscinas,
-    regimen_propiedad, uso_suelo, metros_frente00, metros_fondo00`;
+    regimen_propiedad, uso_suelo, metros_frente00, metros_fondo00,
+    created_at, updated_at`;
 
 type InmuebleRow = Omit<Inmueble, "publicacion" | "keywords"> & {
     publicacion: string;
@@ -156,7 +157,7 @@ inmuebles.get("/list", async (c) => {
     }
 
     const { results } = await c.env.DB.prepare(
-        `SELECT ${SELECT_COLUMNS} FROM inmuebles WHERE ${clauses.join(" AND ")} ORDER BY id DESC`,
+        `SELECT ${SELECT_COLUMNS} FROM inmuebles WHERE ${clauses.join(" AND ")} ORDER BY updated_at DESC, id DESC`,
     )
         .bind(...values)
         .all<InmuebleRow>();
@@ -169,7 +170,7 @@ inmuebles.get("/list", async (c) => {
 // → { success, inmuebles: Inmueble[] }
 inmuebles.get("/list/all", requireAuth, async (c) => {
     const { results } = await c.env.DB.prepare(
-        `SELECT ${SELECT_COLUMNS} FROM inmuebles WHERE status != 'to_delete' ORDER BY id DESC`,
+        `SELECT ${SELECT_COLUMNS} FROM inmuebles WHERE status != 'to_delete' ORDER BY updated_at DESC, id DESC`,
     ).all<InmuebleRow>();
     return c.json({ success: true, inmuebles: results.map(rowToInmueble) });
 });

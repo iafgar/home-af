@@ -15,7 +15,7 @@ import { Route as DashIndexRouteImport } from './routes/dash/index'
 import { Route as HiddenIndexRouteImport } from './routes/_hidden/index'
 import { Route as DashLoginRouteImport } from './routes/dash/login'
 import { Route as DashAuthenticatedRouteImport } from './routes/dash/_authenticated'
-import { Route as HiddenBuscadorRouteImport } from './routes/_hidden/buscador'
+import { Route as HiddenInmueblesIndexRouteImport } from './routes/_hidden/inmuebles.index'
 import { Route as DashAuthenticatedUsersRouteImport } from './routes/dash/_authenticated/users'
 import { Route as DashAuthenticatedUploadsRouteImport } from './routes/dash/_authenticated/uploads'
 import { Route as DashAuthenticatedAccountRouteImport } from './routes/dash/_authenticated/account'
@@ -52,9 +52,9 @@ const DashAuthenticatedRoute = DashAuthenticatedRouteImport.update({
   id: '/_authenticated',
   getParentRoute: () => DashRoute,
 } as any)
-const HiddenBuscadorRoute = HiddenBuscadorRouteImport.update({
-  id: '/buscador',
-  path: '/buscador',
+const HiddenInmueblesIndexRoute = HiddenInmueblesIndexRouteImport.update({
+  id: '/inmuebles/',
+  path: '/inmuebles/',
   getParentRoute: () => HiddenRoute,
 } as any)
 const DashAuthenticatedUsersRoute = DashAuthenticatedUsersRouteImport.update({
@@ -101,19 +101,18 @@ const DashAuthenticatedInmueblesEditarChar123IdChar125Route =
 export interface FileRoutesByFullPath {
   '/': typeof HiddenIndexRoute
   '/dash': typeof DashAuthenticatedRouteWithChildren
-  '/buscador': typeof HiddenBuscadorRoute
   '/dash/login': typeof DashLoginRoute
   '/dash/': typeof DashIndexRoute
   '/inmuebles/$id': typeof HiddenInmueblesIdRoute
   '/dash/account': typeof DashAuthenticatedAccountRoute
   '/dash/uploads': typeof DashAuthenticatedUploadsRoute
   '/dash/users': typeof DashAuthenticatedUsersRoute
+  '/inmuebles/': typeof HiddenInmueblesIndexRoute
   '/dash/inmuebles/lista': typeof DashAuthenticatedInmueblesListaRoute
   '/dash/inmuebles/nuevo': typeof DashAuthenticatedInmueblesNuevoRoute
   '/dash/inmuebles/editar/{-$id}': typeof DashAuthenticatedInmueblesEditarChar123IdChar125Route
 }
 export interface FileRoutesByTo {
-  '/buscador': typeof HiddenBuscadorRoute
   '/dash': typeof DashIndexRoute
   '/dash/login': typeof DashLoginRoute
   '/': typeof HiddenIndexRoute
@@ -121,6 +120,7 @@ export interface FileRoutesByTo {
   '/dash/account': typeof DashAuthenticatedAccountRoute
   '/dash/uploads': typeof DashAuthenticatedUploadsRoute
   '/dash/users': typeof DashAuthenticatedUsersRoute
+  '/inmuebles': typeof HiddenInmueblesIndexRoute
   '/dash/inmuebles/lista': typeof DashAuthenticatedInmueblesListaRoute
   '/dash/inmuebles/nuevo': typeof DashAuthenticatedInmueblesNuevoRoute
   '/dash/inmuebles/editar/{-$id}': typeof DashAuthenticatedInmueblesEditarChar123IdChar125Route
@@ -129,7 +129,6 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_hidden': typeof HiddenRouteWithChildren
   '/dash': typeof DashRouteWithChildren
-  '/_hidden/buscador': typeof HiddenBuscadorRoute
   '/dash/_authenticated': typeof DashAuthenticatedRouteWithChildren
   '/dash/login': typeof DashLoginRoute
   '/_hidden/': typeof HiddenIndexRoute
@@ -138,6 +137,7 @@ export interface FileRoutesById {
   '/dash/_authenticated/account': typeof DashAuthenticatedAccountRoute
   '/dash/_authenticated/uploads': typeof DashAuthenticatedUploadsRoute
   '/dash/_authenticated/users': typeof DashAuthenticatedUsersRoute
+  '/_hidden/inmuebles/': typeof HiddenInmueblesIndexRoute
   '/dash/_authenticated/inmuebles/lista': typeof DashAuthenticatedInmueblesListaRoute
   '/dash/_authenticated/inmuebles/nuevo': typeof DashAuthenticatedInmueblesNuevoRoute
   '/dash/_authenticated/inmuebles/editar/{-$id}': typeof DashAuthenticatedInmueblesEditarChar123IdChar125Route
@@ -147,19 +147,18 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/dash'
-    | '/buscador'
     | '/dash/login'
     | '/dash/'
     | '/inmuebles/$id'
     | '/dash/account'
     | '/dash/uploads'
     | '/dash/users'
+    | '/inmuebles/'
     | '/dash/inmuebles/lista'
     | '/dash/inmuebles/nuevo'
     | '/dash/inmuebles/editar/{-$id}'
   fileRoutesByTo: FileRoutesByTo
   to:
-    | '/buscador'
     | '/dash'
     | '/dash/login'
     | '/'
@@ -167,6 +166,7 @@ export interface FileRouteTypes {
     | '/dash/account'
     | '/dash/uploads'
     | '/dash/users'
+    | '/inmuebles'
     | '/dash/inmuebles/lista'
     | '/dash/inmuebles/nuevo'
     | '/dash/inmuebles/editar/{-$id}'
@@ -174,7 +174,6 @@ export interface FileRouteTypes {
     | '__root__'
     | '/_hidden'
     | '/dash'
-    | '/_hidden/buscador'
     | '/dash/_authenticated'
     | '/dash/login'
     | '/_hidden/'
@@ -183,6 +182,7 @@ export interface FileRouteTypes {
     | '/dash/_authenticated/account'
     | '/dash/_authenticated/uploads'
     | '/dash/_authenticated/users'
+    | '/_hidden/inmuebles/'
     | '/dash/_authenticated/inmuebles/lista'
     | '/dash/_authenticated/inmuebles/nuevo'
     | '/dash/_authenticated/inmuebles/editar/{-$id}'
@@ -237,11 +237,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashAuthenticatedRouteImport
       parentRoute: typeof DashRoute
     }
-    '/_hidden/buscador': {
-      id: '/_hidden/buscador'
-      path: '/buscador'
-      fullPath: '/buscador'
-      preLoaderRoute: typeof HiddenBuscadorRouteImport
+    '/_hidden/inmuebles/': {
+      id: '/_hidden/inmuebles/'
+      path: '/inmuebles'
+      fullPath: '/inmuebles/'
+      preLoaderRoute: typeof HiddenInmueblesIndexRouteImport
       parentRoute: typeof HiddenRoute
     }
     '/dash/_authenticated/users': {
@@ -297,15 +297,15 @@ declare module '@tanstack/react-router' {
 }
 
 interface HiddenRouteChildren {
-  HiddenBuscadorRoute: typeof HiddenBuscadorRoute
   HiddenIndexRoute: typeof HiddenIndexRoute
   HiddenInmueblesIdRoute: typeof HiddenInmueblesIdRoute
+  HiddenInmueblesIndexRoute: typeof HiddenInmueblesIndexRoute
 }
 
 const HiddenRouteChildren: HiddenRouteChildren = {
-  HiddenBuscadorRoute: HiddenBuscadorRoute,
   HiddenIndexRoute: HiddenIndexRoute,
   HiddenInmueblesIdRoute: HiddenInmueblesIdRoute,
+  HiddenInmueblesIndexRoute: HiddenInmueblesIndexRoute,
 }
 
 const HiddenRouteWithChildren =

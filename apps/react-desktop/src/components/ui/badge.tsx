@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 
-export type BadgeTone = "neutral" | "primary" | "success" | "danger" | "warning" | "info" | "accent";
+export type BadgeTone = "neutral" | "primary" | "success" | "danger" | "warning" | "info" | "accent" | "overlay";
 
 const tones: Record<BadgeTone, string> = {
     neutral: "border-border bg-surface-muted text-muted",
@@ -10,6 +10,7 @@ const tones: Record<BadgeTone, string> = {
     warning: "border-warning/25 bg-warning-soft text-warning-foreground",
     info: "border-info/25 bg-info-soft text-info-foreground",
     accent: "border-accent/25 bg-accent-soft text-accent",
+    overlay: "border-white/25 bg-black/40 text-white backdrop-blur-sm",
 };
 
 export function Badge({

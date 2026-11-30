@@ -81,6 +81,20 @@ Cámbiala o crea usuarios nuevos con `POST /api/v1/users/register`.
 El seed deja dos inmuebles: una **casa publicada** (visible en `/`) y un
 **terreno en draft** (invisible en el listado público, editable desde el dash).
 
+### Imágenes y datos demo
+
+Con `wrangler dev` corriendo en otra terminal:
+
+```bash
+npm run seed:images
+```
+
+Sube las fotos de `assets/real-state/`, las registra en R2/D1 y crea ~10
+inmuebles públicos (casas y terrenos) usando la primera foto como portada y el
+resto como carrusel. Es idempotente: actualiza los inmuebles demo existentes en
+lugar de duplicarlos. El manifiesto de uploads queda en
+`.wrangler/seed-images.json` (ignorado por git).
+
 ## API
 
 Todas las respuestas son JSON con un campo booleano `success`. Los errores
@@ -111,11 +125,11 @@ metadatos (`user_id`, `status`, `mime_type`, `size`).
 ### Inmuebles
 
 - `GET /api/v1/inmuebles/list` — **público puro**: siempre solo `status='public'`,
-  sin importar la sesión. Acepta los filtros del buscador como query params
-  (todos opcionales, validados con `inmuebleSearchSchema` de ts-shared):
-  `q` (texto libre), `tipo`, `contrato`, `estado`, `municipio`,
-  `precio_min`, `precio_max`, `area_min`, `area_max` (precio/área en centésimas)
-  → `{ success, inmuebles: Inmueble[] }`
+  sin importar la sesión. Ordenado por `updated_at DESC, id DESC`. Acepta los
+  filtros del catálogo como query params (todos opcionales, validados con
+  `inmuebleSearchSchema` de ts-shared): `q` (texto libre), `tipo`, `contrato`,
+  `estado`, `municipio`, `precio_min`, `precio_max`, `area_min`, `area_max`
+  (precio/área en centésimas) → `{ success, inmuebles: Inmueble[] }`
 - `GET /api/v1/inmuebles/list/all` — `Bearer` → todos los no borrados, para el dashboard
 - `GET /api/v1/inmuebles/:id` — auth opcional: autenticado ve cualquier no borrador; anónimo solo públicos
 - `POST /api/v1/inmuebles/new` — `Bearer` + `InmuebleInput` (unión discriminada por `tipo`;
@@ -151,9 +165,9 @@ npm run deploy
   (solo publicados, sin importar la sesión) y `GET /inmuebles/list/all` requiere
   Bearer (todos los no borrados, para el dashboard). Así la página pública es
   inmune a contaminación por construcción: aunque un usuario con sesión válida
-  visite el homepage, nunca verá drafts ni privados. El buscador público usa
+  visite el homepage, nunca verá drafts ni privados. El catálogo público usa
   `list` con filtros por query string; el dashboard usa `listAll`.
-- El buscador valida los filtros con el mismo `inmuebleSearchSchema` en
+- El catálogo valida los filtros con el mismo `inmuebleSearchSchema` en
   backend (query params) y frontend (validateSearch de TanStack Router), con
   los rangos en centésimas (`precio00`/`area00`).
 - El seed y las migraciones son re-ejecutables (`INSERT OR IGNORE`, `IF NOT EXISTS`).
