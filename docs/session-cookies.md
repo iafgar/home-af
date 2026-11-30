@@ -1,32 +1,61 @@
-# Sesión con cookies HttpOnly
+# Sesión con cookie HttpOnly
 
-La sesión se transporta en cookies, no en `localStorage`. Los tokens ya no son
-accesibles desde JavaScript: un XSS puede actuar dentro de la página, pero no
-puede leer ni exfiltrar los tokens.
+La sesión se transporta en una **única cookie**, no en `localStorage` ni en
+headers `Authorization`. El token es opaco: JavaScript no puede leerlo, así que
+un XSS puede actuar dentro de la página, pero no puede exfiltrar la sesión.
 
-## Cookies
+## Cookie
 
-| Cookie          | Contenido              | Atributos                                                                 |
-| --------------- | ---------------------- | ------------------------------------------------------------------------- |
-| `access_token`  | JWT HS256 (15 min)     | `HttpOnly; Secure*; SameSite=Strict; Path=/api/v1; Max-Age=900`           |
-| `refresh_token` | Token opaco (30 días)  | `HttpOnly; Secure*; SameSite=Strict; Path=/api/v1/users; Max-Age=2592000` |
+| Cookie          | Contenido                    | Atributos                                                       |
+| --------------- | ---------------------------- | --------------------------------------------------------------- |
+| `session_token` | Token opaco (32 bytes hex)   | `HttpOnly; Secure*; SameSite=Strict; Path=/api/v1; Max-Age=30d` |
 
 `*` `Secure` se activa solo cuando la petición llega por `https` (en
 `wrangler dev` sobre `http://localhost` se omite para que el navegador acepte la
 cookie).
 
-- El `refresh_token` solo se envía a `/api/v1/users/*` (login, refresh, logout,
-  sesiones). El `access_token` se envía a todo `/api/v1/*`.
-- `login` y `refresh` **no devuelven los tokens en el body**; solo setean las
-  cookies. `logout` las borra.
+- `login` crea una fila en `user_sessions` y setea la cookie. **El token no
+  viaja en el body.**
+- `logout` invalida la fila y borra la cookie.
 - `SameSite=Strict` es la barrera CSRF: un sitio externo no puede hacer que el
-  navegador adjunte las cookies a una petición.
+  navegador adjunte la cookie a una petición.
+- `Path=/api/v1` evita que la cookie se envíe al servir el SPA.
 
-## ⚠️ Advertencia de despliegue: mismo origen / mismo sitio
+## Por qué un solo token
+
+Antes había un JWT de acceso (15 min) + un refresh token que rotaba en cada
+`/refresh`. Eso obligaba al frontend a coordinar refreshes concurrentes (carrera
+que invalidaba sesiones) y dejaba el JWT válido hasta 15 minutos después de
+cerrar sesión.
+
+Ahora cada petición autenticada consulta la fila de `user_sessions`:
+
+```
+token de la cookie → SHA-256 → WHERE token_hash = ? AND status = 'valid' AND expires_at > now
+```
+
+- Revocar una sesión (logout, `DELETE /me/sessions/:id`, `logout-all`, cambio de
+  contraseña) surte efecto **en la siguiente petición**, en cualquier
+  dispositivo.
+- En D1 solo se guarda el hash: una fuga de la base no expone tokens usables.
+- La expiración es de 30 días y se renueva con el uso (sliding), como máximo
+  una escritura por hora por sesión.
+- El costo es una consulta a D1 por petición autenticada. Para este volumen es
+  aceptable; si crece, se puede añadir una caché en memoria con TTL corto.
+
+Las sesiones guardan `user_agent` e `ip` para que la página de cuenta muestre
+dispositivos reconocibles. Las sesiones expiradas se excluyen de la lista; se
+pueden purgar periódicamente con:
+
+```sql
+DELETE FROM user_sessions WHERE expires_at <= unixepoch() OR status = 'invalid';
+```
+
+## ⚠️ Despliegue: mismo origen / mismo sitio
 
 Las cookies **solo funcionan si el frontend y la API comparten sitio**. Si se
 separan, el login puede responder `success: true` pero las peticiones
-siguientes llegan sin cookies y la API responde 401 (el usuario queda en un
+siguientes llegan sin cookie y la API responde 401 (el usuario queda en un
 ciclo de "login correcto pero sin sesión").
 
 ### Caso actual (recomendado): mismo origen
@@ -44,7 +73,7 @@ Con esto la configuración actual funciona sin cambios.
 ### Mismo sitio, distintos subdominios
 
 Ejemplo: SPA en `app.ejemplo.com` y API en `api.ejemplo.com`. `SameSite=Strict`
-sigue enviando las cookies (el sitio es `ejemplo.com`), pero cambia el origen,
+sigue enviando la cookie (el sitio es `ejemplo.com`), pero cambia el origen,
 así que hay que:
 
 1. Compartir la cookie entre subdominios: `Domain=.ejemplo.com` (y mantener
@@ -73,9 +102,16 @@ Ejemplo: SPA en `algo.pages.dev` y API en `algo.workers.dev`. Las cookies de
 En resumen: **no separes el SPA y la API en sitios distintos sin revisar esta
 sección**; la configuración por defecto está pensada para mismo origen.
 
-## Migración desde localStorage
+## Frontend
 
-La migración `apps/workers/migrations/0002_invalidate_legacy_sessions.sql`
-invalida todas las sesiones creadas antes del cambio, de modo que ningún
-refresh token que haya quedado en un `localStorage` sigue siendo válido. El
-frontend además borra esas claves al arrancar (`src/main.tsx`).
+- `authFetch` no reintenta: ante un 401 emite `session-expired`; `main.tsx`
+  limpia el perfil cacheado y navega a `/dash/login`.
+- Mientras la sesión se está cerrando (`markSessionEnding`), el `ToastProvider`
+  descarta los toasts de error: las peticiones que estaban en vuelo reciben 401
+  por la revocación y no deben mostrarse como fallos.
+- El logout limpia el estado local en `finally` y avisa a las demás pestañas
+  con `BroadcastChannel`, aunque la red falle.
+- La migración `0002_invalidate_legacy_sessions.sql` invalidó las sesiones de
+  la época de `localStorage`, y `0004_opaque_sessions.sql` recrea la tabla con
+  el esquema de token opaco. `src/main.tsx` borra las claves antiguas al
+  arrancar.

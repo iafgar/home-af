@@ -20,6 +20,35 @@ import { EmptyState } from '@/components/ui/empty-state'
 import { ListSkeleton } from '@/components/ui/skeleton'
 import { LockIcon, ShieldCheckIcon, UserIcon } from '@/components/icons'
 
+// Etiqueta corta para la lista de sesiones (el user-agent completo es largo).
+function deviceLabel(userAgent: string | null): string {
+  if (!userAgent) return "Dispositivo desconocido";
+
+  const browser = /Edg\//.test(userAgent)
+    ? "Edge"
+    : /Firefox\//.test(userAgent)
+      ? "Firefox"
+      : /Chrome\//.test(userAgent)
+        ? "Chrome"
+        : /Safari\//.test(userAgent)
+          ? "Safari"
+          : "Navegador";
+
+  const os = /Windows/.test(userAgent)
+    ? "Windows"
+    : /Mac OS X|Macintosh/.test(userAgent)
+      ? "macOS"
+      : /Android/.test(userAgent)
+        ? "Android"
+        : /iPhone|iPad/.test(userAgent)
+          ? "iOS"
+          : /Linux/.test(userAgent)
+            ? "Linux"
+            : "";
+
+  return os ? `${browser} en ${os}` : browser;
+}
+
 export const Route = createFileRoute('/dash/_authenticated/account')({
   component: RouteComponent,
 })
@@ -34,21 +63,33 @@ function RouteComponent() {
 
   const reloadSessions = async () => {
     const result = await ApiEndpoints.v1.users.sessions();
-    if (result.isSuccess) {
-      setSessions(result.value);
+    if (!result.isSuccess) {
+      toast({
+        variant: "error",
+        message: "No se pudieron cargar las sesiones.",
+        description: result.error.message,
+      });
+      return;
     }
+    setSessions(result.value);
   };
 
   useEffect(() => {
     const fetchSessions = async () => {
       const result = await ApiEndpoints.v1.users.sessions();
       setSessionsLoading(false);
-      if (result.isSuccess) {
-        setSessions(result.value);
+      if (!result.isSuccess) {
+        toast({
+          variant: "error",
+          message: "No se pudieron cargar las sesiones.",
+          description: result.error.message,
+        });
+        return;
       }
+      setSessions(result.value);
     };
     void fetchSessions();
-  }, []);
+  }, [toast]);
 
   // Cambio de correo
   const [email, setEmail] = useState(initialProfile.email);
@@ -307,13 +348,14 @@ function RouteComponent() {
                       >
                         <div className="min-w-0">
                           <p className="flex flex-wrap items-center gap-2 text-sm text-foreground">
-                            Iniciada el {formatDate(session.created_at, "s")}
+                            {deviceLabel(session.user_agent)}
                             {session.current && (
                               <Badge tone="success">Esta sesión</Badge>
                             )}
                           </p>
                           <p className="mt-0.5 text-xs text-muted">
-                            Expira el {formatDate(session.expires_at, "ms")}
+                            Último uso el {formatDate(session.last_used_at, "s")} · expira el{" "}
+                            {formatDate(session.expires_at, "s")}
                           </p>
                         </div>
                         {!session.current && (

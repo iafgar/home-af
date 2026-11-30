@@ -103,21 +103,29 @@ llevan `message` y, si son de validación, `errors` (mapa `campo → mensaje`).
 
 ### Autenticación
 
-- `POST /api/v1/users/register` — `{ username, email, password }` → `{ success, user_id }`
-- `POST /api/v1/users/login` — `{ username, password }` → `{ success, user_id, access_token, refresh_token }`
-- `POST /api/v1/users/refresh` — `{ refresh_token }` → **rota ambos tokens** → `{ success, access_token, refresh_token }`
-- `POST /api/v1/users/ping` — `Bearer <access>` → `{ success }`. **Responde 401 si el token es inválido**: el frontend usa ese status para refrescar y reintentar.
-- `POST /api/v1/users/logout` — `Bearer` + `{ refresh_token }` → invalida la sesión.
+La sesión es **un único token opaco** que viaja en la cookie HttpOnly
+`session_token`. No hay access/refresh tokens ni endpoint de refresh: cada
+petición autenticada valida la fila en D1, así que cerrar una sesión surte
+efecto en la siguiente petición.
 
-El access token es un JWT HS256 (~15 min). El refresh token es opaco y vive en
-la tabla `user_sessions` (status `valid`/`invalid`, expira a los 30 días). Las
-contraseñas se hashean con PBKDF2 (SHA-256, 100k iteraciones) vía Web Crypto —
-bcrypt no está disponible en Workers.
+- `POST /api/v1/users/register` — `{ username, email, password }` → `{ success, user_id }`
+- `POST /api/v1/users/login` — `{ username, password }` → `{ success, user_id }` + cookie
+- `POST /api/v1/users/logout` — invalida la sesión y borra la cookie
+- `GET /api/v1/users/me` — `{ success, user }`; **401 si la sesión no vale**
+- `GET /api/v1/users/me/sessions` — sesiones activas (sin tokens)
+- `DELETE /api/v1/users/me/sessions/:id` — cierra una sesión puntual
+- `POST /api/v1/users/logout-all` — cierra todas menos la actual
+
+En `user_sessions` solo se guarda el hash SHA-256 del token, junto con
+`user_agent`, `ip`, `created_at`, `last_used_at` y `expires_at` (30 días,
+renovados con el uso). Las contraseñas se hashean con PBKDF2 (SHA-256, 100k
+iteraciones) vía Web Crypto — bcrypt no está disponible en Workers. Detalles y
+despliegue de cookies en `docs/session-cookies.md`.
 
 ### Uploads
 
-- `GET /api/v1/uploads/list` — `Bearer` → `{ success, uploads: Upload[] }`
-- `POST /api/v1/uploads/new` — `Bearer`, multipart campo `file` (≤ 10 MB) → `{ success, uploads: Upload }` (el frontend lee `.uploads.id`)
+- `GET /api/v1/uploads/list` — `sesión` → `{ success, uploads: Upload[] }`
+- `POST /api/v1/uploads/new` — `sesión`, multipart campo `file` (≤ 10 MB) → `{ success, uploads: Upload }` (el frontend lee `.uploads.id`)
 - `GET /api/v1/uploads/:id` — **público** (lo usan los `<img src>`) → binario con su `Content-Type`
 
 El contenido vive en R2 bajo la clave `uploads/<id>`; la fila en D1 guarda los
@@ -134,17 +142,17 @@ periodo de gracia.
   `inmuebleSearchSchema` de ts-shared): `q` (texto libre), `tipo`, `contrato`,
   `estado`, `municipio`, `precio_min`, `precio_max`, `area_min`, `area_max`
   (precio/área en centésimas) → `{ success, inmuebles: Inmueble[] }`
-- `GET /api/v1/inmuebles/list/all` — `Bearer` → todos los no borrados, para el dashboard
+- `GET /api/v1/inmuebles/list/all` — `sesión` → todos los no borrados, para el dashboard
 - `GET /api/v1/inmuebles/:id` — auth opcional: autenticado ve cualquier no eliminado (públicos y privados); anónimo solo públicos
-- `POST /api/v1/inmuebles/new` — `Bearer` + `InmuebleInput` (unión discriminada por `tipo`;
+- `POST /api/v1/inmuebles/new` — `sesión` + `InmuebleInput` (unión discriminada por `tipo`;
   incluye `keywords: string[]` opcional, máx. 30) → `{ success, id }`
 - `PUT /api/v1/inmuebles/:id` — ídem; solo el dueño o un admin. Las imágenes
   que se quitan de `publicacion` (portada/carrusel) se marcan `to_delete` si
   ningún otro inmueble vivo las referencia.
-- `PUT /api/v1/inmuebles/:id/visibility` — `Bearer` + `{ visibility: "public" | "private" }`;
+- `PUT /api/v1/inmuebles/:id/visibility` — `sesión` + `{ visibility: "public" | "private" }`;
   solo el dueño o un admin. Cambio rápido desde el dashboard sin reenviar el
   formulario. `to_delete` se rechaza (para eso está `DELETE /:id`).
-- `DELETE /api/v1/inmuebles/:id` — `Bearer`; solo el dueño o un admin
+- `DELETE /api/v1/inmuebles/:id` — `sesión`; solo el dueño o un admin
   → `{ success, id }`. Fase 1 del borrado: marca el inmueble y sus imágenes
   huérfanas como `visibility='to_delete'`, así que desaparecen de `list`,
   `list/all`, `GET /:id` y la biblioteca. La fila y los objetos R2 se borran de
@@ -168,7 +176,7 @@ Modelo de visibilidad: inmuebles `public | private | to_delete`; archivos
 `public | to_delete`. `private` absorbe al antiguo `draft` y los archivos no
 tienen visibilidad privada (o se usan o están en papelera).
 
-- `GET /api/v1/trash` — `Bearer` → `{ success, grace_seconds, inmuebles, uploads }`.
+- `GET /api/v1/trash` — `sesión` → `{ success, grace_seconds, inmuebles, uploads }`.
   Un usuario ve solo sus elementos marcados `to_delete`; un admin ve los de
   todos (con `username` para identificar al dueño).
 - `POST /api/v1/trash/inmuebles/:id/restore` — dueño o admin. Devuelve el
@@ -205,7 +213,6 @@ endpoint queda para invocaciones manuales o desde un cron externo.
 ```bash
 npx wrangler d1 create home-af             # copia el database_id a wrangler.jsonc
 npx wrangler r2 bucket create home-af-uploads
-npx wrangler secret put JWT_SECRET
 npx wrangler secret put PURGE_SECRET       # token del endpoint interno de purga
 npm run migrate:remote
 npm run seed:remote        # opcional

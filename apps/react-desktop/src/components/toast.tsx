@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { cn } from "@/lib/utils";
+import { isSessionEnding } from "@/lib/session-events";
 import {
     ToastContext,
     type Toast,
@@ -154,6 +155,10 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     const counter = useRef(0);
 
     const toast = useCallback((options: ToastOptions) => {
+        // Los errores que llegan mientras la sesión se cierra (401 por la
+        // revocación) no se muestran: ya hay una redirección a login.
+        if (options.variant === "error" && isSessionEnding()) return;
+
         const id = `toast-${++counter.current}`;
         setToasts((prev) => [...prev, { ...options, id }]);
     }, []);

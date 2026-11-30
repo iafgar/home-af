@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import type { UserProfile } from "@shared/schemas";
 import { ApiEndpoints } from "@/lib/api";
 import { invalidateProfile } from "@/lib/session";
+import { broadcastLogout, markSessionEnding } from "@/lib/session-events";
 import { cn } from "@/lib/utils";
 import homeLogo from "@/assets/logo.jpg";
 import {
@@ -230,9 +231,18 @@ export function Dashboard({
 
     const handleLogout = async () => {
         setLoggingOut(true);
-        await ApiEndpoints.v1.users.logout();
-        invalidateProfile();
-        navigate({ to: "/dash/login" });
+        // Antes de revocar: cualquier 401 en vuelo durante el logout no debe
+        // convertirse en un toast de error.
+        markSessionEnding();
+        try {
+            await ApiEndpoints.v1.users.logout();
+        } finally {
+            // Aunque el servidor no responda, la UI cierra sesión localmente:
+            // nunca se queda en "Cerrando sesión…".
+            invalidateProfile();
+            broadcastLogout();
+            navigate({ to: "/dash/login" });
+        }
     };
 
     return (

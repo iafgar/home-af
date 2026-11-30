@@ -1,5 +1,3 @@
-import { sign, verify } from "hono/jwt";
-
 //
 // Hash de contraseñas: PBKDF2 (SHA-256) vía Web Crypto.
 // bcrypt no está disponible en Workers, y PBKDF2 es nativo y suficiente.
@@ -55,50 +53,18 @@ export async function verifyPassword(password: string, stored: string): Promise<
 }
 
 //
-// Access tokens: JWT HS256 corto (~15 min) firmado con JWT_SECRET.
+// Sesión opaca: el token viaja en una cookie HttpOnly y en D1 solo vive su
+// hash SHA-256. No hay access/refresh tokens: una sola fila por sesión.
 //
 
-export type AccessTokenPayload = {
-    sub: number; // user_id
-    role: string;
-    username: string;
-    iat: number;
-    exp: number;
-};
+// 30 días. La expiración se renueva con el uso (sliding) desde el middleware.
+export const SESSION_TTL_S = 30 * 24 * 60 * 60;
 
-const ACCESS_TOKEN_TTL_S = 15 * 60;
-export { ACCESS_TOKEN_TTL_S };
-
-export async function signAccessToken(
-    secret: string,
-    userId: number,
-    role: string,
-    username: string,
-): Promise<string> {
-    const now = Math.floor(Date.now() / 1000);
-    return sign(
-        { sub: userId, role, username, iat: now, exp: now + ACCESS_TOKEN_TTL_S },
-        secret,
-    );
-}
-
-export async function verifyAccessToken(secret: string, token: string): Promise<AccessTokenPayload | null> {
-    try {
-        const payload = await verify(token, secret, "HS256");
-        if (typeof payload.sub !== "number") return null;
-        return payload as AccessTokenPayload;
-    } catch {
-        return null;
-    }
-}
-
-//
-// Refresh tokens: opacos, persistidos en user_sessions con status valid/invalid
-// (calza con userSessionSchema del frontend). Rotan en cada /refresh.
-//
-
-export function generateRefreshToken(): string {
+export function generateSessionToken(): string {
     return toHex(crypto.getRandomValues(new Uint8Array(32)));
 }
 
-export const REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 días
+export async function hashSessionToken(token: string): Promise<string> {
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+    return toHex(digest);
+}

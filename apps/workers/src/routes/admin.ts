@@ -17,10 +17,10 @@ admin.get("/users", async (c) => {
     return c.json({ success: true, users: rows.results });
 });
 
-// PUT /api/v1/admin/users/:id/role  (Bearer admin + { role })
-// Cambia el rol de un usuario. No permite cambiarse el rol a uno mismo, y
-// invalida las sesiones del afectado para que el cambio surta efecto de
-// inmediato (el rol viaja dentro del access token).
+// PUT /api/v1/admin/users/:id/role  (admin + { role })
+// Cambia el rol de un usuario. No permite cambiarse el rol a uno mismo.
+// El rol se lee de la base en cada petición, así que el cambio surte efecto
+// de inmediato sin cerrar sus sesiones.
 admin.put("/users/:id/role", async (c) => {
     const actor = c.get("user");
     const id = Number(c.req.param("id"));
@@ -51,9 +51,6 @@ admin.put("/users/:id/role", async (c) => {
     if (target.role !== role) {
         await c.env.DB.prepare("UPDATE users SET role = ? WHERE id = ?")
             .bind(role, id)
-            .run();
-        await c.env.DB.prepare("UPDATE user_sessions SET status = 'invalid' WHERE user_id = ?")
-            .bind(id)
             .run();
     }
 

@@ -1,4 +1,5 @@
 import { ApiEndpoints } from "@/lib/api";
+import { resetSessionExpired } from "@/lib/session-events";
 import { invalidateProfile } from "@/lib/session";
 import { useState, type FormEvent } from "react";
 import { useNavigate } from "@tanstack/react-router";
@@ -30,9 +31,10 @@ export default function Login({ onLoginSuccess }: { onLoginSuccess: string }) {
 
         const result = await ApiEndpoints.v1.users.login(username, password);
         if (result.isSuccess) {
-            // El login setea las cookies HttpOnly; solo hay que invalidar el
+            // El login setea la cookie HttpOnly; solo hay que invalidar el
             // perfil cacheado para que el dashboard lo vuelva a pedir.
             invalidateProfile();
+            resetSessionExpired();
             navigate({ to: onLoginSuccess });
             return;
         }

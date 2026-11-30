@@ -27,7 +27,7 @@ check() { # check <desc> <esperado> <obtenido>
 }
 
 # Extrae un campo de un JSON leído por stdin (soporta rutas con punto):
-#   echo "$json" | jpath access_token     |    jpath uploads.id
+#   echo "$json" | jpath user_id       |    jpath uploads.id
 jpath() {
     node -e '
         let d = "";
@@ -126,17 +126,17 @@ LOGIN_BODY=$(curl -s -c "$JAR" -X POST "$BASE/users/login" \
     -H "Content-Type: application/json" \
     -d '{"username":"admin","password":"admin1234"}')
 code "login admin" "true" "$LOGIN_BODY"
-check "login setea cookie access_token" "1" "$(grep -c 'access_token' "$JAR")"
-check "login setea cookie refresh_token" "1" "$(grep -c 'refresh_token' "$JAR")"
-check "login no devuelve los tokens en el body" "" "$(echo "$LOGIN_BODY" | jpath access_token)"
+check "login setea cookie session_token" "1" "$(grep -c 'session_token' "$JAR")"
+check "login no devuelve el token en el body" "" "$(echo "$LOGIN_BODY" | jpath session_token)"
 
-# Ping sin cookie → 401
-PING_CODE=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/users/ping")
-check "ping sin cookie → HTTP 401" "401" "$PING_CODE"
+# GET /users/me sin cookie → 401
+ME_CODE=$(curl -s -o /dev/null -w '%{http_code}' "$BASE/users/me")
+check "GET /users/me sin cookie → HTTP 401" "401" "$ME_CODE"
 
-# Ping con la cookie de sesión
-PING_BODY=$(curl -s -b "$JAR" -X POST "$BASE/users/ping")
-code "ping con cookie" "true" "$PING_BODY"
+# GET /users/me con la cookie de sesión
+ME_BODY=$(curl -s -b "$JAR" "$BASE/users/me")
+code "GET /users/me con cookie" "true" "$ME_BODY"
+check "me devuelve el usuario" "admin" "$(echo "$ME_BODY" | jpath user.username)"
 
 # Credenciales incorrectas
 BAD_LOGIN=$(curl -s -X POST "$BASE/users/login" \
@@ -144,17 +144,51 @@ BAD_LOGIN=$(curl -s -X POST "$BASE/users/login" \
     -d '{"username":"admin","password":"mala-password"}')
 code "login con password incorrecto" "false" "$BAD_LOGIN"
 
-echo "== refresh / rotación =="
+echo "== sesiones / revocación =="
 
-OLD_REFRESH=$(awk '$6=="refresh_token"{print $7}' "$JAR")
-REFRESH_BODY=$(curl -s -b "$JAR" -c "$JAR" -X POST "$BASE/users/refresh")
-code "refresh válido" "true" "$REFRESH_BODY"
-NEW_REFRESH=$(awk '$6=="refresh_token"{print $7}' "$JAR")
-check "refresh rota el refresh token" "rotado" "$([ "$NEW_REFRESH" != "$OLD_REFRESH" ] && echo rotado || echo igual)"
+# Usuario recién registrado: sus sesiones son solo las de esta corrida.
+SESSION_USER="smoke_$SUFJO"
+JAR_A="$TMP/cookies_a.txt"
+JAR_B="$TMP/cookies_b.txt"
+JAR_C="$TMP/cookies_c.txt"
 
-# El token rotado ya no debe servir otra vez
-REUSE_BODY=$(curl -s -X POST "$BASE/users/refresh" -H "Cookie: refresh_token=$OLD_REFRESH")
-code "refresh token viejo queda invalidado" "false" "$REUSE_BODY"
+for jar in "$JAR_A" "$JAR_B" "$JAR_C"; do
+    curl -s -c "$jar" -X POST "$BASE/users/login" \
+        -H "Content-Type: application/json" \
+        -d "{\"username\":\"$SESSION_USER\",\"password\":\"smoke1234\"}" > /dev/null
+done
+
+SESSIONS_A=$(curl -s -b "$JAR_A" "$BASE/users/me/sessions")
+SESSION_COUNT=$(echo "$SESSIONS_A" | node -e '
+    let d=""; process.stdin.on("data",c=>d+=c);
+    process.stdin.on("end",()=>{ try { console.log(JSON.parse(d).sessions.length) } catch { console.log("") } });')
+CURRENT_COUNT=$(echo "$SESSIONS_A" | node -e '
+    let d=""; process.stdin.on("data",c=>d+=c);
+    process.stdin.on("end",()=>{ try { console.log(JSON.parse(d).sessions.filter(s=>s.current).length) } catch { console.log("") } });')
+# Id de la sesión B: la que B ve como `current`.
+B_ID=$(curl -s -b "$JAR_B" "$BASE/users/me/sessions" | node -e '
+    let d=""; process.stdin.on("data",c=>d+=c);
+    process.stdin.on("end",()=>{ try { console.log(JSON.parse(d).sessions.find(s=>s.current)?.id ?? "") } catch { console.log("") } });')
+
+check "tres sesiones activas" "3" "$SESSION_COUNT"
+check "solo una sesión marcada como actual" "1" "$CURRENT_COUNT"
+check "la lista de sesiones no expone el token" "" "$(echo "$SESSIONS_A" | jpath sessions.0.token)"
+
+# Revocar la sesión B desde A: B debe quedar fuera de inmediato.
+REVOKE_BODY=$(curl -s -b "$JAR_A" -X DELETE "$BASE/users/me/sessions/$B_ID")
+code "revocar otra sesión" "true" "$REVOKE_BODY"
+B_CODE=$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR_B" "$BASE/users/me")
+check "sesión revocada responde 401 de inmediato" "401" "$B_CODE"
+
+# logout-all cierra C pero conserva A.
+LOGOUT_ALL_BODY=$(curl -s -b "$JAR_A" -X POST "$BASE/users/logout-all")
+code "logout-all" "true" "$LOGOUT_ALL_BODY"
+C_CODE=$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR_C" "$BASE/users/me")
+A_CODE=$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR_A" "$BASE/users/me")
+check "logout-all cierra las demás sesiones" "401" "$C_CODE"
+check "logout-all conserva la sesión actual" "200" "$A_CODE"
+
+curl -s -b "$JAR_A" -c "$JAR_A" -X POST "$BASE/users/logout" > /dev/null
 
 echo "== uploads =="
 
@@ -249,10 +283,10 @@ check "el precio quedó actualizado" "999900" "$NEW_PRICE"
 
 echo "== listados separados =="
 
-# El listado público ya no depende de la sesión: con Bearer válido sigue solo public
+# El listado público ya no depende de la sesión: con sesión válida sigue solo public
 LIST_TOKEN=$(curl -s "$BASE/inmuebles/list" -b "$JAR")
-code "list con Bearer sigue funcionando" "true" "$LIST_TOKEN"
-check "list con Bearer NO incluye el privado (sin contaminación)" "ausente" "$(inlist "$(echo "$LIST_TOKEN" | list_ids)" "$PRIV_ID")"
+code "list con sesión sigue funcionando" "true" "$LIST_TOKEN"
+check "list con sesión NO incluye el privado (sin contaminación)" "ausente" "$(inlist "$(echo "$LIST_TOKEN" | list_ids)" "$PRIV_ID")"
 
 # list/all: dashboard
 ALL_CODE=$(curl -s -o /dev/null -w '%{http_code}' "$BASE/inmuebles/list/all")
@@ -488,12 +522,11 @@ echo "== logout =="
 
 LOGOUT_BODY=$(curl -s -b "$JAR" -c "$JAR" -X POST "$BASE/users/logout")
 code "logout" "true" "$LOGOUT_BODY"
-check "logout borra la cookie access_token" "0" "$(grep -c 'access_token' "$JAR")"
-check "logout borra la cookie refresh_token" "0" "$(grep -c 'refresh_token' "$JAR")"
+check "logout borra la cookie session_token" "0" "$(grep -c 'session_token' "$JAR")"
 
-# Sin cookies ya no hay sesión que refrescar
-AFTER_LOGOUT=$(curl -s -b "$JAR" -X POST "$BASE/users/refresh")
-code "refresh tras logout falla" "false" "$AFTER_LOGOUT"
+# Con la sesión cerrada, la cookie ya no sirve.
+AFTER_LOGOUT_CODE=$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR" "$BASE/users/me")
+check "tras logout /users/me responde 401" "401" "$AFTER_LOGOUT_CODE"
 
 echo
 echo "Resultado: $ok correctas, $failed fallidas"

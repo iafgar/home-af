@@ -21,8 +21,11 @@ export type UserLogin = z.infer<typeof userLoginSchema>;
 export const userSessionSchema = z.object({
     id: z.union([z.number(), z.bigint()]),
     user_id: z.union([z.number(), z.bigint()]),
-    token: z.string(),
     status: z.enum(["valid", "invalid"]),
+    user_agent: z.string().nullable(),
+    created_at: z.number(),
+    last_used_at: z.number(),
+    expires_at: z.number(),
 });
 export type UserSession = z.infer<typeof userSessionSchema>;
 
@@ -51,7 +54,9 @@ export type UserChangePassword = z.infer<typeof userChangePasswordSchema>;
 // Sesión activa tal como la ve el dueño de la cuenta (nunca incluye el token).
 export const userSessionInfoSchema = z.object({
     id: z.union([z.number(), z.bigint()]),
+    user_agent: z.string().nullable(),
     created_at: z.number(),
+    last_used_at: z.number(),
     expires_at: z.number(),
     current: z.boolean(),
 });

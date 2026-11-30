@@ -22,9 +22,7 @@ import {
   RefreshIcon,
   SearchIcon,
   ShieldCheckIcon,
-  SparklesIcon,
   TagIcon,
-  UsersIcon,
 } from '@/components/icons';
 
 const PAGE_SIZE = 6;

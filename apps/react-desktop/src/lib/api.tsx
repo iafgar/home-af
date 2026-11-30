@@ -1,4 +1,5 @@
 import { failure, success, type Result } from "@/lib/result";
+import { emitSessionExpired } from "@/lib/session-events";
 import type {
     InmuebleInput,
     InmuebleSearch,
@@ -10,9 +11,9 @@ import type {
     UserSessionInfo,
 } from "@shared/schemas";
 
-// Los tokens viven en cookies HttpOnly: el frontend nunca los lee ni los
-// envía en headers. Las peticiones al mismo origen incluyen las cookies
-// automáticamente (fetch usa credentials: "same-origin" por defecto).
+// La sesión vive en una cookie HttpOnly: el frontend nunca la lee ni la envía
+// en headers. Las peticiones al mismo origen la incluyen automáticamente
+// (fetch usa credentials: "same-origin" por defecto).
 
 type UsersSessionData = {
     userId: string;
@@ -21,13 +22,10 @@ type UsersSessionData = {
 async function authFetch(path: string, options: RequestInit = {}): Promise<Response> {
     const res = await fetch(path, options);
 
-    // El access token expira a los 15 min. Ante un 401 se intenta rotar la
-    // sesión y reintentar una vez.
+    // 401 = cookie ausente, sesión revocada o expirada. No hay refresh que
+    // hacer: se avisa a la app para que limpie su estado y vuelva a login.
     if (res.status === 401) {
-        const refreshResult = await ApiEndpoints.v1.users.refresh();
-        if (refreshResult.isSuccess) {
-            return fetch(path, options);
-        }
+        emitSessionExpired();
     }
 
     return res;
@@ -50,28 +48,6 @@ export const ApiEndpoints = {
                     return failure(new Error("Error en el servidor."))
                 }
 
-            },
-            refresh: async (): Promise<Result<null, Error>> => {
-                try {
-                    const data = await fetch("/api/v1/users/refresh", {
-                        method: "POST",
-                    }).then(r => r.json());
-
-                    if (!data.success) {
-                        return failure(new Error(data.message ?? "Sesión inválida."));
-                    }
-
-                    return success(null);
-                } catch {
-                    return failure(new Error("Error en el servidor."));
-                }
-            },
-            ping: async (): Promise<Result<null, Error>> => {
-                const data = await authFetch("/api/v1/users/ping", { method: "POST" }).then(r => r.json());
-                if (!data.success) {
-                    return failure(new Error("Credenciales inválidas."));
-                }
-                return success(null);
             },
             me: async (): Promise<Result<UserProfile, Error>> => {
                 const res = await authFetch("/api/v1/users/me", { method: "GET" });
