@@ -32,28 +32,29 @@ npm install
 npm install-scripts approve esbuild
 npm install-scripts approve workerd
 
-# Solo la primera vez o si borraste .wrangler/ (estado local):
-npm run db:migrate   # aplica migrations/ a la D1 local
-npm run db:seed      # usuario admin + inmuebles de ejemplo + backfill de *_norm
-
 # Secreto del endpoint interno de purga en local:
 cp .dev.vars.example .dev.vars
+
+# Solo la primera vez o si borraste .wrangler/ (estado local):
+npm run db:migrate   # aplica migrations/ a la D1 local
+npm run db:seed      # admin + 10 inmuebles demo
 
 npm run dev          # wrangler dev → http://localhost:3000
 ```
 
-> `npm run db:seed` encadena `scripts/db/backfill-norm.mjs`: llena las columnas
-> normalizadas de búsqueda (`search_norm`, `estado_norm`, `municipio_norm`)
-> de las filas existentes, porque D1 no puede ejecutar JS dentro de SQL.
-> Si algún día corrés la migración 0003 sobre datos propios, corré
-> `npm run db:backfill` una vez (o `npm run db:backfill:remote`
-> en producción).
+`npm run db:seed` crea el admin si falta y carga los datos demo. Arranca
+`wrangler dev` si no hay un servidor respondiendo en `:3000`, y lo detiene al
+terminar. Si ya tenés uno corriendo, lo reutiliza. El comando no ejecuta el
+backfill de `*_norm`: la API lo calcula al escribir. Para datos legacy, corré
+`npm run db:backfill` una vez después de migrar.
 
-> **Reset local:** `npm run db:reset` borra `.wrangler/` (D1 + R2), vuelve a
-> aplicar migraciones y corre el seed. Requiere el dev server detenido; si
-> está corriendo, usá `npm run db:reset -- --kill`. El script usa
-> `tools/kill-port.sh` porque wrangler construye en `.wrangler/tmp/` en vivo y
-> borrarlo con el servidor arriba lo deja colgado.
+> **Reset local:** `npm run db:reset` borra `.wrangler/` (D1 + R2 + manifiesto
+> de imágenes), aplica migraciones y vuelve a sembrar. Pide confirmación;
+> usá `--yes` para automatizarlo y `--kill` si hay un servidor en `:3000`.
+> `--no-demo` deja solo el admin. No toca la D1 ni el R2 remotos.
+
+La guía completa de migraciones, seeds y reset está en
+[`docs/database.md`](../../docs/database.md).
 
 El `dev` del frontend (`apps/react-desktop`) ya proxyfica `/api` a
 `http://localhost:3000`, así que no hay que tocar nada ahí.
@@ -71,7 +72,7 @@ inmediata, subida y descarga de archivos (R2), CRUD de inmuebles con la unión
 discriminada casa/terreno/otro, filtrado del listado público, borrado en dos
 fases (marcado `to_delete` + purga física) y logout.
 
-## Seed
+## Seed y datos demo
 
 | Campo | Valor |
 |---|---|
@@ -79,35 +80,35 @@ fases (marcado `to_delete` + purga física) y logout.
 | Contraseña | `admin1234` |
 | Rol | `admin` |
 
-Cámbiala o crea usuarios nuevos con `POST /api/v1/users/register` o, para
-elegir el rol, con `npm run db:create-user` (ver más abajo).
-
-El seed deja dos inmuebles: una **casa publicada** (visible en `/`) y un
-**terreno privado** (invisible en el listado público, editable desde el dash).
-
-### Imágenes y datos demo
-
-`npm run db:seed` arranca `wrangler dev` temporalmente en `:3000`, ejecuta
-`scripts/db/seed.mjs` contra la API y detiene el servidor al terminar. El
-puerto debe estar libre (`--kill` lo libera) y con `--silent` solo confirma al
-final:
+`db:seed` crea el admin por defecto y carga los demos. El admin existente no
+se modifica; para crearlo con otra contraseña usá `--admin-password` o
+`--password-stdin`.
 
 ```bash
-npm run db:seed
-npm run db:seed -- --yes --silent
+npm run db:seed                 # local: admin + demos
+npm run db:seed:admin           # local: solo admin
+npm run db:seed:demo            # local: solo demos (API ya corriendo)
+npm run db:seed:remote          # remoto: admin (+ demos si API_URL)
 ```
 
-Sube las fotos de `assets/real-state/`, las registra en R2/D1 y crea ~10
-inmuebles públicos (casas y terrenos) usando la primera foto como portada y el
-resto como carrusel. Es idempotente: actualiza los inmuebles demo existentes en
-lugar de duplicarlos. El manifiesto de uploads queda en
-`.wrangler/seed-images.json` (ignorado por git).
+- En local, `db:seed` reutiliza un `wrangler dev` que ya responda en `:3000`;
+  si no hay ninguno, lo arranca y lo detiene al terminar. `--kill` lo reinicia.
+- Los demos suben las fotos de `assets/real-state/`, las registran en R2/D1 y
+  crean ~10 inmuebles públicos (casas y terrenos). Es idempotente por título:
+  actualiza los existentes en vez de duplicarlos.
+- El manifiesto de uploads queda en `.wrangler/seed-images.<host>.json`, un
+  archivo por API/base para no mezclar IDs entre local y remoto.
+- En remoto, los demos solo se cargan si pasás `--api-url` o `API_URL`.
+- El seed no ejecuta el backfill de `*_norm`; usalo explícitamente si migraste
+  datos legacy.
 
 ## Crear usuarios desde la CLI
 
 El registro público (`POST /users/register`) siempre crea rol `user`. Para
 elegir el rol, o para crear el primer admin sin depender de la API, usa el
-script que escribe directo en D1:
+script que escribe directo en D1. Si el usuario ya existe, falla; con
+`--if-exists skip` lo omite sin tocarlo. El admin por defecto (`admin` /
+`admin1234`) se crea con `npm run db:seed:admin`.
 
 ```bash
 # Local (rol "user" por defecto)
@@ -260,8 +261,10 @@ npx wrangler d1 create home-af-demo        # copia el database_id a wrangler.jso
 npx wrangler r2 bucket create home-af-uploads-demo
 npx wrangler secret put PURGE_SECRET       # token del endpoint interno de purga
 npm run db:migrate:remote
-npm run db:backfill:remote                 # recalcula *_norm si hay filas
-npm run db:seed:remote                     # opcional: usuario admin
+npm run db:backfill:remote                 # recalcula *_norm si hay filas legacy
+npm run db:seed:remote -- --password-stdin # opcional: admin remoto
+# Los demos remotos necesitan API_URL:
+# API_URL=https://home-af-workers.<sub>.workers.dev npm run db:seed:remote
 ```
 
 ## Notas de diseño
@@ -279,4 +282,5 @@ npm run db:seed:remote                     # opcional: usuario admin
   (ocultamiento inmediato en la UI) y la purga interna borra físicamente tras
   el periodo de gracia (7 días). Como las imágenes se comparten por id entre
   inmuebles, solo se marcan las que ningún inmueble vivo referencia.
-- El seed y las migraciones son re-ejecutables (`INSERT OR IGNORE`, `IF NOT EXISTS`).
+- Los seeds y las migraciones son re-ejecutables: el admin se omite si ya
+  existe y los inmuebles demo se actualizan por título.

@@ -72,17 +72,16 @@ desplegada, ejecuta primero `npm run deploy` desde la raíz y repite el comando.
 
 ## 6. Seed opcional
 
-El admin:
+El admin remoto (idempotente: si ya existe, no se modifica):
 
 ```bash
-npm run db:seed:remote
+read -rs ADMIN_PASSWORD
+printf %s "$ADMIN_PASSWORD" | npm run db:seed:remote -- --password-stdin
+unset ADMIN_PASSWORD
 ```
 
-Es idempotente (`INSERT OR IGNORE`) y crea `admin` / `admin1234`. Cámbiala
-después desde el dashboard.
-
-Como alternativa al seed, puedes crear el primer admin con tu propia
-contraseña (y sin usuario demo) directamente en la D1 remota:
+Sin `--password-stdin` usa `admin1234`; cambiala después. También podés crear
+el admin con tu propio email y rol:
 
 ```bash
 read -rs ADMIN_PASSWORD
@@ -94,20 +93,27 @@ printf %s "$ADMIN_PASSWORD" | npm run db:create-user:remote -- \
 unset ADMIN_PASSWORD
 ```
 
-Uso completo y validaciones: [`create-user.md`](create-user.md).
-
 Los demos e imágenes (opcional) necesitan el Worker ya desplegado y el admin
-creado (por seed o con `db:create-user:remote`). El script sube las fotos de
-`assets/real-state/` y crea ~10 inmuebles públicos:
+creado. El script sube las fotos de `assets/real-state/` y crea ~10 inmuebles
+públicos:
 
 ```bash
-cd apps/workers
-API_URL=https://home-af-workers.<tu-subdominio>.workers.dev node scripts/db/seed.mjs
+API_URL=https://home-af-workers.<tu-subdominio>.workers.dev npm run db:seed:demo
+```
+
+También podés hacer admin + demos en un solo paso:
+
+```bash
+API_URL=https://home-af-workers.<tu-subdominio>.workers.dev \
+  npm run db:seed:remote -- --password-stdin
 ```
 
 Es idempotente por título de inmueble (actualiza los existentes en lugar de
 duplicarlos). No lo ejecutes si no querés contenido de demostración en
-producción.
+producción. Detalles de todos los comandos:
+[`database.md`](database.md).
+
+Uso completo y validaciones de usuarios: [`create-user.md`](create-user.md).
 
 ## 7. Desplegar
 

@@ -43,8 +43,12 @@ node apps/workers/scripts/db/create-user.mjs \
 | `-p, --password <clave>` | Contraseña de al menos 8 caracteres. |
 | `--password-stdin` | Lee la contraseña de stdin. |
 | `-r, --role <rol>` | `user` (por defecto) o `admin`. |
+| `--if-exists <modo>` | `error` (por defecto) o `skip`: no falla si ya existe. |
 | `--remote` | Usa la D1 remota. Sin este flag, la local. |
 | `-h, --help` | Muestra la ayuda. |
+
+Para el admin por defecto (`admin` / `admin1234`) usá `npm run db:seed:admin`;
+no hace falta pasar todos los flags. Ver [`database.md`](database.md).
 
 ## Contraseña sin dejarla en el historial
 
@@ -73,7 +77,8 @@ unset HOME_AF_PASSWORD
   cambio de contraseña de la aplicación).
 - El rol debe ser `user` o `admin`.
 - Si ya existe un usuario con ese `username` o `email`, el script termina con
-  error y **no modifica nada**.
+  error y **no modifica nada**. Con `--if-exists skip` lo omite y termina
+  correctamente (es lo que usa el seed).
 
 ## Qué hace por dentro
 
@@ -122,7 +127,7 @@ aplicación con el usuario y la contraseña recién creados.
 | Mensaje | Causa / solución |
 | --- | --- |
 | `no se encontró wrangler` | Ejecuta `npm install` en `apps/workers`. |
-| `ya existe un usuario con ese username/email` | Elige otro usuario o email; el script no actualiza usuarios existentes. |
+| `ya existe un usuario con ese username/email` | Elegí otro usuario/email o usá `--if-exists skip`; el script no actualiza usuarios existentes. |
 | `wrangler falló: ... authentication` | Ejecuta `npx wrangler login` en `apps/workers`. |
 | `wrangler falló: ... database ... not found` | Crea la D1 y copia el `database_id` en `wrangler.jsonc`. |
 | `la contraseña debe tener al menos 8 caracteres` | Usa una clave más larga. |

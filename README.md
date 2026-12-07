@@ -16,10 +16,28 @@ npm run dev:web   # Vite con proxy de /api
 
 Guía del backend, API y modelo de datos: [`apps/workers/README.md`](apps/workers/README.md).
 
+## Base de datos
+
+Migraciones, seed y reset local:
+
+```bash
+npm run db:migrate
+npm run db:seed
+npm run db:reset -- --yes   # destructivo: borra D1 y R2 locales
+```
+
+Guía completa: [`docs/database.md`](docs/database.md).
+
 ## Usuarios
 
-Para crear usuarios (incluido el primer admin) sin pasar por el registro
-público:
+El admin por defecto (`admin` / `admin1234`) se crea con:
+
+```bash
+npm run db:seed:admin
+```
+
+Para crear otros usuarios (incluido un admin con otra contraseña) sin pasar
+por el registro público:
 
 ```bash
 npm run db:create-user -- --username maria --email maria@example.com --password 'claveSegura1'

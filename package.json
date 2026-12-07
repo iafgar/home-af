@@ -14,11 +14,15 @@
     "typecheck": "npm --prefix apps/workers run typecheck && npm --prefix apps/react-desktop run typecheck",
     "db:migrate": "npm --prefix apps/workers run db:migrate",
     "db:migrate:remote": "npm --prefix apps/workers run db:migrate:remote",
-    "db:seed": "npm --prefix apps/workers run db:seed",
-    "db:seed:remote": "npm --prefix apps/workers run db:seed:remote",
+    "db:seed": "node apps/workers/scripts/db/seed.mjs",
+    "db:seed:admin": "node apps/workers/scripts/db/seed.mjs --no-demo",
+    "db:seed:demo": "node apps/workers/scripts/db/seed-demo.mjs",
+    "db:seed:remote": "node apps/workers/scripts/db/seed.mjs --remote",
+    "db:reset": "node apps/workers/scripts/db/reset.mjs",
     "db:create-user": "node apps/workers/scripts/db/create-user.mjs",
     "db:create-user:remote": "node apps/workers/scripts/db/create-user.mjs --remote",
-    "db:backfill:remote": "npm --prefix apps/workers run db:backfill:remote",
+    "db:backfill": "node apps/workers/scripts/db/backfill-norm.mjs",
+    "db:backfill:remote": "node apps/workers/scripts/db/backfill-norm.mjs --remote",
     "test:smoke": "npm --prefix apps/workers run test:smoke"
   }
 }
