@@ -1,46 +1,51 @@
 {
-  "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "home-af-workers",
-  "main": "src/index.ts",
-  // Fijada al máximo soportado por el workerd de wrangler 4.104.0 (ver README:
-  // el workerd 1.20261127 se segfault-ea en idle en Linux con glibc reciente).
-  "compatibility_date": "2026-06-30",
-
-  // La sesión es un token opaco guardado en D1 (no hay JWT que firmar).
-  "vars": {
-    // Secreto del endpoint interno de purga. En producción:
-    // `wrangler secret put PURGE_SECRET`.
-    "PURGE_SECRET": "dev-purge-secret-cambiar-en-produccion",
-    // Gracia antes del borrado físico (7 días). En desarrollo/pruebas se
-    // puede sobrescribir con el body {"grace_seconds": 0}.
-    "PURGE_GRACE_SECONDS": "604800"
-  },
-
-  // Purga física diaria (04:00 UTC). La misma lógica se expone en
-  // POST /api/v1/internal/purge para invocaciones manuales/externas.
-  "triggers": {
-    "crons": ["0 4 * * *"]
-  },
-
-  "d1_databases": [
-    {
-      "binding": "DB",
-      "database_name": "home-af",
-      // Placeholder para desarrollo local (no se valida en modo local).
-      // Para deploy real: `wrangler d1 create home-af` y copia aquí el database_id.
-      "database_id": "00000000-0000-0000-0000-000000000000"
-    }
-  ],
-
-  "r2_buckets": [
-    {
-      "binding": "UPLOADS",
-      // Para deploy real: `wrangler r2 bucket create home-af-uploads`
-      "bucket_name": "home-af-uploads"
-    }
-  ],
-
-  "dev": {
-    "port": 3000
-  }
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "home-af-workers",
+	"main": "src/index.ts",
+	// Fijada al máximo soportado por el workerd de wrangler 4.104.0 (ver README:
+	// el workerd 1.20261127 se segfault-ea en idle en Linux con glibc reciente).
+	"compatibility_date": "2026-06-30",
+	// Un único Worker sirve la API y el build del SPA. El SPA se genera con
+	// `npm run build` en apps/react-desktop.
+	"assets": {
+		"directory": "../react-desktop/dist",
+		"not_found_handling": "single-page-application",
+		"run_worker_first": [
+			"/api/*"
+		]
+	},
+	// La sesión es un token opaco guardado en D1 (no hay JWT que firmar).
+	"vars": {
+		// El secreto del endpoint interno de purga NO va aquí: en local se lee
+		// de .dev.vars y en producción se define con
+		// `wrangler secret put PURGE_SECRET` (Cloudflare no permite un var y un
+		// secret con el mismo nombre).
+		//
+		// Gracia antes del borrado físico (7 días). En desarrollo/pruebas se
+		// puede sobrescribir con el body {"grace_seconds": 0}.
+		"PURGE_GRACE_SECONDS": "604800"
+	},
+	// Purga física diaria (04:00 UTC). La misma lógica se expone en
+	// POST /api/v1/internal/purge para invocaciones manuales/externas.
+	"triggers": {
+		"crons": [
+			"0 4 * * *"
+		]
+	},
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "home-af-demo",
+			"database_id": "6b335860-b4d1-42f4-9517-83244472f8cf"
+		}
+	],
+	"r2_buckets": [
+		{
+			"bucket_name": "home-af-uploads-demo",
+			"binding": "UPLOADS"
+		}
+	],
+	"dev": {
+		"port": 3000
+	}
 }

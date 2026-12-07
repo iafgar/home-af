@@ -12,6 +12,9 @@
     "db:reset": "bash ./scripts/db/reset.sh",
     "db:migrate": "wrangler d1 migrations apply DB --local",
     "db:migrate:remote": "wrangler d1 migrations apply DB --remote",
+    "db:seed:remote": "wrangler d1 execute DB --remote --file=./db/seed.sql",
+    "db:create-user": "node scripts/db/create-user.mjs",
+    "db:create-user:remote": "node scripts/db/create-user.mjs --remote",
     "db:backfill": "node scripts/db/backfill-norm.mjs",
     "db:backfill:remote": "node scripts/db/backfill-norm.mjs --remote"
   },

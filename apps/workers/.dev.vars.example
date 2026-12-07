@@ -1,0 +1,7 @@
+# Variables locales de `wrangler dev` (copiar a .dev.vars).
+#
+#   cp .dev.vars.example .dev.vars
+#
+# En producción el secreto se configura aparte:
+#   npx wrangler secret put PURGE_SECRET
+PURGE_SECRET=dev-purge-secret-cambiar-en-produccion

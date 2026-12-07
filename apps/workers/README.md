@@ -36,6 +36,9 @@ npm install-scripts approve workerd
 npm run db:migrate   # aplica migrations/ a la D1 local
 npm run db:seed      # usuario admin + inmuebles de ejemplo + backfill de *_norm
 
+# Secreto del endpoint interno de purga en local:
+cp .dev.vars.example .dev.vars
+
 npm run dev          # wrangler dev → http://localhost:3000
 ```
 
@@ -76,7 +79,8 @@ fases (marcado `to_delete` + purga física) y logout.
 | Contraseña | `admin1234` |
 | Rol | `admin` |
 
-Cámbiala o crea usuarios nuevos con `POST /api/v1/users/register`.
+Cámbiala o crea usuarios nuevos con `POST /api/v1/users/register` o, para
+elegir el rol, con `npm run db:create-user` (ver más abajo).
 
 El seed deja dos inmuebles: una **casa publicada** (visible en `/`) y un
 **terreno privado** (invisible en el listado público, editable desde el dash).
@@ -98,6 +102,31 @@ inmuebles públicos (casas y terrenos) usando la primera foto como portada y el
 resto como carrusel. Es idempotente: actualiza los inmuebles demo existentes en
 lugar de duplicarlos. El manifiesto de uploads queda en
 `.wrangler/seed-images.json` (ignorado por git).
+
+## Crear usuarios desde la CLI
+
+El registro público (`POST /users/register`) siempre crea rol `user`. Para
+elegir el rol, o para crear el primer admin sin depender de la API, usa el
+script que escribe directo en D1:
+
+```bash
+# Local (rol "user" por defecto)
+npm run db:create-user -- --username maria --email maria@example.com --password 'claveSegura1'
+
+# Producción, con rol admin
+npm run db:create-user:remote -- --username admin2 --email admin2@example.com --role admin --password 'claveSegura1'
+```
+
+Para no dejar la contraseña en el historial:
+
+```bash
+read -rs HOME_AF_PASSWORD
+printf %s "$HOME_AF_PASSWORD" | npm run db:create-user -- \
+  --username maria --email maria@example.com --password-stdin
+```
+
+Opciones, validaciones y resolución de problemas:
+[`docs/create-user.md`](../../docs/create-user.md).
 
 ## API
 
@@ -213,13 +242,26 @@ endpoint queda para invocaciones manuales o desde un cron externo.
 
 ## Deploy real (Cloudflare)
 
+El Worker sirve la API y el build del SPA en un solo origen. El paso a paso
+completo está en [`docs/deploy.md`](../../docs/deploy.md). Resumen:
+
 ```bash
-npx wrangler d1 create home-af             # copia el database_id a wrangler.jsonc
-npx wrangler r2 bucket create home-af-uploads
+# Desde la raíz: compila el SPA y despliega el Worker
+npm run build
+npm run deploy
+```
+
+Antes del primer deploy hay que crear los recursos y aplicar las migraciones
+en remoto:
+
+```bash
+cd apps/workers
+npx wrangler d1 create home-af-demo        # copia el database_id a wrangler.jsonc
+npx wrangler r2 bucket create home-af-uploads-demo
 npx wrangler secret put PURGE_SECRET       # token del endpoint interno de purga
 npm run db:migrate:remote
-npm run db:seed:remote     # opcional
-npm run deploy
+npm run db:backfill:remote                 # recalcula *_norm si hay filas
+npm run db:seed:remote                     # opcional: usuario admin
 ```
 
 ## Notas de diseño

@@ -1,0 +1,24 @@
+{
+  "name": "home-af",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev:api": "npm --prefix apps/workers run dev",
+    "dev:web": "npm --prefix apps/react-desktop run dev",
+    "build": "npm --prefix apps/react-desktop run build",
+    "deploy": "npm run build && npm --prefix apps/workers run deploy",
+    "typecheck": "npm --prefix apps/workers run typecheck && npm --prefix apps/react-desktop run typecheck",
+    "db:migrate": "npm --prefix apps/workers run db:migrate",
+    "db:migrate:remote": "npm --prefix apps/workers run db:migrate:remote",
+    "db:seed": "npm --prefix apps/workers run db:seed",
+    "db:seed:remote": "npm --prefix apps/workers run db:seed:remote",
+    "db:create-user": "node apps/workers/scripts/db/create-user.mjs",
+    "db:create-user:remote": "node apps/workers/scripts/db/create-user.mjs --remote",
+    "db:backfill:remote": "npm --prefix apps/workers run db:backfill:remote",
+    "test:smoke": "npm --prefix apps/workers run test:smoke"
+  }
+}
