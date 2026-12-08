@@ -110,6 +110,9 @@
     --color-ring: var(--ui-ring);
 
     --color-brand: var(--ui-brand);
+    --color-warm-surface: var(--ui-warm-surface);
+    --color-warm-border: var(--ui-warm-border);
+    --color-terracotta: var(--ui-terracotta);
     --color-sidebar: var(--ui-sidebar);
     --color-sidebar-foreground: var(--ui-sidebar-foreground);
     --color-sidebar-muted: var(--ui-sidebar-muted);
@@ -154,6 +157,9 @@
 
     /* Mismo azul marino del logo (HOME). */
     --ui-brand: #152244;
+    --ui-warm-surface: #f8f3ea;
+    --ui-warm-border: #ead9c8;
+    --ui-terracotta: #984b35;
     --ui-sidebar: #0e1830;
     --ui-sidebar-foreground: #eef2ff;
     --ui-sidebar-muted: #9db0d4;
@@ -197,6 +203,9 @@
     --ui-ring: #8aa1db;
 
     --ui-brand: #152244;
+    --ui-warm-surface: #111a2b;
+    --ui-warm-border: #2a354a;
+    --ui-terracotta: #efa184;
     --ui-sidebar: #060b15;
     --ui-sidebar-foreground: #eef2ff;
     --ui-sidebar-muted: #8fa3c7;
@@ -274,6 +283,121 @@
 
     .scrollbar-thin::-webkit-scrollbar-track {
         background: transparent;
+    }
+
+    .property-hexagon-scroll {
+        overflow-x: auto;
+        overflow-y: hidden;
+        padding: 0.25rem 0.25rem 0.75rem;
+        scrollbar-width: thin;
+    }
+
+    .property-hexagon-grid {
+        display: grid;
+        grid-template-columns: repeat(11, minmax(0, 1fr));
+        gap: 0;
+        max-width: 84rem;
+        margin-inline: auto;
+        margin-bottom: -5.25%;
+    }
+
+    .property-hexagon {
+        position: relative;
+        isolation: isolate;
+        display: block;
+        aspect-ratio: 0.866 / 1;
+        overflow: hidden;
+        padding: 3px;
+        background: var(--ui-border-strong);
+        clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+        transition: transform 220ms ease, filter 220ms ease;
+    }
+
+    .property-hexagon:hover {
+        z-index: 2;
+        transform: translateY(-3px);
+    }
+
+    .property-hexagon-offset {
+        transform: translateY(-25%);
+    }
+
+    .property-hexagon-offset:hover {
+        transform: translateY(calc(-25% - 3px));
+    }
+
+    .property-hexagon:focus-visible {
+        z-index: 2;
+        outline: none;
+        filter: drop-shadow(0 0 0.3rem var(--ui-ring));
+    }
+
+    .property-hexagon-image,
+    .property-hexagon-scrim {
+        position: absolute;
+        inset: 3px;
+        width: calc(100% - 6px);
+        height: calc(100% - 6px);
+        clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+    }
+
+    .property-hexagon-image {
+        object-fit: cover;
+        transition: transform 350ms ease;
+    }
+
+    .property-hexagon:hover .property-hexagon-image,
+    .property-hexagon:focus-visible .property-hexagon-image {
+        transform: scale(1.06);
+    }
+
+    .property-hexagon-scrim {
+        background: linear-gradient(0deg, rgb(21 34 68 / 82%), rgb(21 34 68 / 0%) 72%);
+    }
+
+    .property-hexagon-caption {
+        position: absolute;
+        right: 12%;
+        bottom: 13%;
+        left: 12%;
+        color: white;
+        font-size: 0.7rem;
+        font-weight: 600;
+        line-height: 1.25;
+        text-align: center;
+        text-shadow: 0 1px 3px rgb(0 0 0 / 35%);
+    }
+
+    .property-hexagon-skeleton {
+        background: linear-gradient(
+            110deg,
+            var(--ui-surface-strong) 28%,
+            color-mix(in oklab, var(--ui-surface) 75%, var(--ui-surface-strong)) 48%,
+            var(--ui-surface-strong) 68%
+        );
+        background-size: 200% 100%;
+        animation: property-hexagon-shimmer 1.8s infinite linear;
+    }
+}
+
+@media (max-width: 767px) {
+    .property-hexagon-grid {
+        width: max-content;
+        max-width: none;
+        grid-template-columns: repeat(11, 4.25rem);
+        margin-inline: 0;
+        margin-bottom: -2.45rem;
+    }
+
+    .property-hexagon-scroll {
+        margin-inline: -1rem;
+        padding-inline: 1rem;
+    }
+}
+
+@keyframes property-hexagon-shimmer {
+    to {
+        background-position: -200% 0;
     }
 }
 

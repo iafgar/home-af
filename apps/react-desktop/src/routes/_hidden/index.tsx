@@ -1,10 +1,10 @@
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import portada from '@/assets/portada.jpg';
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { ApiEndpoints } from '@/lib/api';
 import type { Inmueble, InmuebleSearch } from '@shared/schemas';
-import { cn } from '@/lib/utils';
 import { InmuebleCard } from '@/components/inmueble-card';
+import { PropertyHexagonStrip } from '@/components/property-hexagon-strip';
 import { PageHeader } from '@/components/ui/page-header';
 import { CardGridSkeleton } from '@/components/ui/skeleton';
 import { EmptyState, ErrorState } from '@/components/ui/empty-state';
@@ -22,7 +22,6 @@ import {
   RefreshIcon,
   SearchIcon,
   ShieldCheckIcon,
-  TagIcon,
 } from '@/components/icons';
 
 const PAGE_SIZE = 6;
@@ -87,45 +86,6 @@ function RouteComponent() {
   const pageCount = Math.max(1, Math.ceil(latest.length / PAGE_SIZE));
   const currentPage = Math.min(page, pageCount - 1);
   const visible = latest.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
-
-  const countBy = (propertyType: Inmueble["tipo"], contract?: Inmueble["contrato"]) =>
-    data.filter(
-      (item) => item.tipo === propertyType && (contract == null || item.contrato === contract),
-    ).length;
-
-  const categorias: {
-    label: string;
-    description: string;
-    count: number;
-    search: InmuebleSearch;
-    icon: ReactNode;
-    tone: string;
-  }[] = [
-    {
-      label: "Casas en venta",
-      description: "Propiedades listas para escriturar.",
-      count: countBy("casa", "venta"),
-      search: { tipo: "casa", contrato: "venta" },
-      icon: <HomeIcon size={22} />,
-      tone: "bg-success-soft text-success-foreground",
-    },
-    {
-      label: "Casas en renta",
-      description: "Opciones para mudarte pronto.",
-      count: countBy("casa", "renta"),
-      search: { tipo: "casa", contrato: "renta" },
-      icon: <TagIcon size={22} />,
-      tone: "bg-accent-soft text-accent",
-    },
-    {
-      label: "Terrenos",
-      description: "Espacios para construir o invertir.",
-      count: countBy("terreno"),
-      search: { tipo: "terreno" },
-      icon: <MapPinIcon size={22} />,
-      tone: "bg-info-soft text-info-foreground",
-    },
-  ];
 
   return (
     <main className="animate-fade-in">
@@ -203,46 +163,7 @@ function RouteComponent() {
         </div>
       </section>
 
-      <section className="mx-auto w-full max-w-7xl px-4 pt-12 sm:px-6 lg:px-8">
-        <div className="mb-5 max-w-2xl">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-primary">
-            Explora
-          </p>
-          <h2 className="mt-1 font-display text-2xl text-foreground">¿Qué estás buscando?</h2>
-        </div>
-
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {categorias.map((categoria) => (
-            <Link
-              key={categoria.label}
-              to="/inmuebles"
-              search={categoria.search}
-              className="group flex items-start gap-4 rounded-xl border border-border bg-surface p-5 shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-border-strong hover:shadow-md"
-            >
-              <span className={cn("flex size-12 shrink-0 items-center justify-center rounded-xl", categoria.tone)}>
-                {categoria.icon}
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="flex items-center justify-between gap-2">
-                  <span className="font-display text-lg text-foreground">{categoria.label}</span>
-                  <ChevronRightIcon
-                    size={16}
-                    className="shrink-0 text-subtle transition-transform group-hover:translate-x-0.5 group-hover:text-primary"
-                  />
-                </span>
-                <span className="mt-1 block text-sm text-muted">{categoria.description}</span>
-                <span className="mt-2 block text-xs font-semibold uppercase tracking-[0.14em] text-primary">
-                  {isLoading
-                    ? "Cargando…"
-                    : error != null
-                      ? "Explorar"
-                      : `${categoria.count} ${categoria.count === 1 ? "propiedad" : "propiedades"}`}
-                </span>
-              </span>
-            </Link>
-          ))}
-        </div>
-      </section>
+      <PropertyHexagonStrip inmuebles={latest} isLoading={isLoading} />
 
       <section id="listadoInmuebles" className="mx-auto w-full max-w-7xl px-4 pb-12 pt-10 sm:px-6 lg:px-8">
         <PageHeader
